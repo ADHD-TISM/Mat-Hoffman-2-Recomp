@@ -251,9 +251,10 @@ void ee_event(void) {
             run_handler(alarms[i].handler, alarms[i].gp, i + 1, alarms[i].time, alarms[i].arg);
         }
     { void hw_timer_event(void); hw_timer_event(); }
-    /* recompute first: sif_poll (IOP threads' DelayThread wake-ups, IOP reboot)
-       lowers the deadline with ee_set_event, which recompute_next used to overwrite,
-       so a short PS2SOUND delay slept until the next unrelated event */
+    /* Known (Codex review 2026-11-25): recompute_next overwrites the deadlines that
+       sif_poll sets with ee_set_event (IOP DelayThread wake-ups), so a short PS2SOUND
+       delay can sleep until the next unrelated event. Calling recompute_next first
+       stalled the boot at the logo screen; not fixed yet. */
     sif_poll();
     recompute_next();
     if (pending_intc | pending_dmac) {
