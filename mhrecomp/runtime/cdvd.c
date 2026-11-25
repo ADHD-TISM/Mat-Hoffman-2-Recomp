@@ -37,13 +37,23 @@ void cdvd_read_host(u32 lsn, u32 count, u8 *dst) {
     if (sec_size == 2048) {
         _fseeki64(img, (long long)lsn * 2048, SEEK_SET);
         size_t got = fread(dst, 1, (size_t)count * 2048, img);
-        if (got < (size_t)count * 2048) memset(dst + got, 0, (size_t)count * 2048 - got);
+        if (got < (size_t)count * 2048) {
+            /* past the end of the image: a truncated or wrong .iso. The game gets zeros
+               and carries on (it has no error path here), so say so once in the log. */
+            static int once;
+            if (!once++) LOG("cdvd: read of lsn %u x%u goes past the end of the disc image: is %s complete?\n", lsn, count, g_disc_image);
+            memset(dst + got, 0, (size_t)count * 2048 - got);
+        }
         return;
     }
     static u8 raw[2352];
     for (u32 k = 0; k < count; k++) {
         _fseeki64(img, (long long)(lsn + k) * 2352, SEEK_SET);
-        if (fread(raw, 1, 2352, img) != 2352) memset(raw, 0, sizeof raw);
+        if (fread(raw, 1, 2352, img) != 2352) {
+            static int once;
+            if (!once++) LOG("cdvd: read of lsn %u goes past the end of the disc image: is %s complete?\n", lsn + k, g_disc_image);
+            memset(raw, 0, sizeof raw);
+        }
         memcpy(dst + k * 2048, raw + 24, 2048);
     }
 }

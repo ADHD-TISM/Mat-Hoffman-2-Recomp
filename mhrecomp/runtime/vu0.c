@@ -12,11 +12,35 @@ static void unimpl(u32 w, int key) { if (!warned[key & 255]++) LOG("vu0: unimple
 
 static inline int dest_has(int dest, int c) { return (dest >> (3 - c)) & 1; }
 
+/* MAC (vi17) and status (vi16) flags of an FMAC result, as in micro mode: per
+ * field zero (bits 3..0 = x..w) and sign (7..4); status Z 1, S 2 and the sticky
+ * ZS 0x40, SS 0x80. A zero exponent counts as zero, and a negative one is also
+ * signed. Overflow/underflow are not raised (results are clamped). The game's
+ * fn 383350 clears vi16, runs VSUB/VMUL and loops while the sticky bits are
+ * clear: without flags it always stopped after one pass. MAX/MINI, FTOI/ITOF,
+ * ABS, MOVE and MR32 do not change the flags (no_flags). */
+static int no_flags;
+static void set_flags(int dest, const float *v) {
+    if (no_flags) return;
+    u32 mac = 0;
+    for (int c = 0; c < 4; c++) if (dest_has(dest, c)) {
+        float r = fx(v[c]); u32 u; memcpy(&u, &r, 4);
+        int bit = 3 - c;
+        if (!(u & 0x7f800000u)) mac |= 1u << bit;
+        if (u & 0x80000000u) mac |= 0x10u << bit;
+    }
+    u32 st = ee.vi[16] & ~3u;
+    if (mac & 0x0f) st |= 1 | 0x40;
+    if (mac & 0xf0) st |= 2 | 0x80;
+    ee.vi[17] = mac; ee.vi[16] = st;
+}
 static void wr(int fd, int dest, const float *v) {
+    set_flags(dest, v);
     if (fd == 0) return;
     for (int c = 0; c < 4; c++) if (dest_has(dest, c)) ee.vf[fd].f[c] = fx(v[c]);
 }
 static void wracc(int dest, const float *v) {
+    set_flags(dest, v);
     for (int c = 0; c < 4; c++) if (dest_has(dest, c)) ee.vacc.f[c] = fx(v[c]);
 }
 
@@ -34,6 +58,8 @@ void vu0_macro(u32 w) {
     int c;
     if (fn < 0x3c) {
         float tb = T[bc];
+        /* MAXbc/MINIbc, MAXi, MINIi, MAX, MINI write through wr() but set no flags */
+        no_flags = (fn >= 0x10 && fn <= 0x17) || fn == 0x1d || fn == 0x1f || fn == 0x2b || fn == 0x2f;
         switch (fn) {
         case 0x00: case 0x01: case 0x02: case 0x03: for (c = 0; c < 4; c++) R[c] = S[c] + tb; wr(fd, dest, R); return;
         case 0x04: case 0x05: case 0x06: case 0x07: for (c = 0; c < 4; c++) R[c] = S[c] - tb; wr(fd, dest, R); return;
@@ -75,6 +101,7 @@ void vu0_macro(u32 w) {
         unimpl(w, fn); return;
     }
     int op = ((w >> 4) & 0x7c) | bc;
+    no_flags = 0;   /* here only the ACC ops write through wracc(), and they all set flags */
     float tb = T[bc];
     switch (op) {
     case 0x00: case 0x01: case 0x02: case 0x03: for (c = 0; c < 4; c++) R[c] = S[c] + tb; wracc(dest, R); return;

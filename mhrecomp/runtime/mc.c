@@ -228,7 +228,12 @@ void mc_rpc(u32 fn, u8 *b) {
         }
         break; }
     case 2: r = mc_open((int)rd(b, 0), (const char *)b + 20, rd(b, 8)); break;
-    case 3: { u32 k = rd(b, 0); if (k < 32 && fds[k]) { fclose(fds[k]); fds[k] = 0; } r = 0; break; }
+    /* Host write errors (disk full, file locked) are reported as a full card (-3)
+       instead of success, so the game shows its save error rather than a
+       "successful" save that left a truncated file. */
+    case 3: { u32 k = rd(b, 0); r = 0;
+        if (k < 32 && fds[k]) { if (fclose(fds[k])) { r = FULL; LOG("mc: close failed (host disk full?), reported as card full\n"); } fds[k] = 0; }
+        break; }
     case 4: { u32 k = rd(b, 0); if (k >= 32 || !fds[k]) { r = -4; break; }     /* Seek */
         int org = (int)rd(b, 20);
         _fseeki64(fds[k], (s32)rd(b, 16), org == 1 ? SEEK_CUR : org == 2 ? SEEK_END : SEEK_SET);
@@ -247,8 +252,12 @@ void mc_rpc(u32 fn, u8 *b) {
             u8 *tmp = malloc(body); for (u32 i = 0; i < body; i++) tmp[i] = mr8(src + i);
             put += fwrite(tmp, 1, body, fds[k]); free(tmp);
         }
+        /* flush now: buffered data that cannot be written only fails later, at close */
+        if (put < (size_t)head + (src ? body : 0) || fflush(fds[k])) { r = FULL; LOG("mc: write failed (host disk full?), reported as card full\n"); break; }
         r = (int)put; break; }
-    case 10: { u32 k = rd(b, 0); if (k < 32 && fds[k]) fflush(fds[k]); r = 0; break; }   /* Flush */
+    case 10: { u32 k = rd(b, 0); r = 0;                                        /* Flush */
+        if (k < 32 && fds[k] && fflush(fds[k])) { r = FULL; LOG("mc: flush failed, reported as card full\n"); }
+        break; }
     case 12: {                                                                 /* ChDir(port, slot, new, old*) */
         int port = (int)rd(b, 0) & 1; const char *p = (const char *)b + 20;
         if (rd(b, 16)) { const char *c = cwd[port]; u32 i = 0; for (; c[i] && i < 1023; i++) mw8(MC_CURDIR_BUF + i, (u8)c[i]); mw8(MC_CURDIR_BUF + i, 0); }

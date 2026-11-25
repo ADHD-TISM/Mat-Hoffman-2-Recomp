@@ -66,7 +66,20 @@ void mmi_exec(u32 w) {
         switch (sa) {
         case 0: D.w[0] = ee.lo.w[0]; D.w[1] = ee.hi.w[0]; D.w[2] = ee.lo.w[2]; D.w[3] = ee.hi.w[2]; break;
         case 1: D.w[0] = ee.lo.w[1]; D.w[1] = ee.hi.w[1]; D.w[2] = ee.lo.w[3]; D.w[3] = ee.hi.w[3]; break;
+        case 2:   /* SLW: HI.w || LO.w (64 bits) saturated to a signed 32-bit value, sign-extended */
+            for (k = 0; k < 2; k++) {
+                s64 x = (s64)(((u64)ee.hi.w[2*k] << 32) | ee.lo.w[2*k]);
+                s32 v = x > 0x7fffffffll ? 0x7fffffff : x < -0x80000000ll ? (s32)0x80000000 : (s32)x;
+                D.sd[k] = v;
+            }
+            break;
         case 3: for (k = 0; k < 2; k++) { D.h[4*k] = ee.lo.h[4*k]; D.h[4*k+1] = ee.lo.h[4*k+2]; D.h[4*k+2] = ee.hi.h[4*k]; D.h[4*k+3] = ee.hi.h[4*k+2]; } break;
+        case 4:   /* SH: the eight 32-bit words saturated to halfwords: LO0 LO1 HI0 HI1 LO2 LO3 HI2 HI3 (fn 2ec470) */
+            for (k = 0; k < 2; k++) {
+                D.sh[4*k]   = sat16(ee.lo.sw[2*k]); D.sh[4*k+1] = sat16(ee.lo.sw[2*k+1]);
+                D.sh[4*k+2] = sat16(ee.hi.sw[2*k]); D.sh[4*k+3] = sat16(ee.hi.sw[2*k+1]);
+            }
+            break;
         default: unimpl(w, 0x80 + sa); return;
         }
         break;

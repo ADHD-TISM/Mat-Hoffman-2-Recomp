@@ -248,6 +248,9 @@ static u32 io_read32_raw(u32 a) {
     if (pa >= 0x12000000 && pa < 0x12002000) {
         if (pa == 0x12001000) { gst_apply_csr(); return gs_csr; }
         if (pa == 0x12001010) return gs_imr;
+        /* BUSDIR, SIGLBLID and the rest above CSR are not modelled: read 0. They used
+           to fall into the index of gs_priv and returned a display register. */
+        if (pa >= 0x12001000) { static int once; if (!once++) LOG("gs: read of %08x (not modelled, 0)\n", a); return 0; }
         return (u32)gs_priv[(pa >> 4) & 0x1f];
     }
     if (pa >= 0x1fc00000 && pa < 0x20000000) return 0;
@@ -384,6 +387,7 @@ u64 io_read64(u32 a) {
     if (pa >= 0x12000000 && pa < 0x12002000) {
         if (pa == 0x12001000) return io_read32(a);   /* same path as a 32-bit read: applies FINISH/SIGNAL posted by the graphics thread */
         if (pa == 0x12001010) return gs_imr;
+        if (pa >= 0x12001000) return io_read32(a);   /* BUSDIR, SIGLBLID...: 0, as in io_read32_raw */
         return gs_priv[(pa >> 4) & 0x1f];
     }
     return io_read32(a) | ((u64)io_read32(a + 4) << 32);

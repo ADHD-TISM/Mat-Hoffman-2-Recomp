@@ -251,6 +251,9 @@ void ee_event(void) {
             run_handler(alarms[i].handler, alarms[i].gp, i + 1, alarms[i].time, alarms[i].arg);
         }
     { void hw_timer_event(void); hw_timer_event(); }
+    /* recompute first: sif_poll (IOP threads' DelayThread wake-ups, IOP reboot)
+       lowers the deadline with ee_set_event, which recompute_next used to overwrite,
+       so a short PS2SOUND delay slept until the next unrelated event */
     sif_poll();
     recompute_next();
     if (pending_intc | pending_dmac) {
