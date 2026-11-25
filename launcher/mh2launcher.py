@@ -39,7 +39,7 @@ from concurrent.futures import ThreadPoolExecutor
 # The project's online home (GitHub "owner/name"). Empty while it is not published:
 # the launcher then uses the mhrecomp folder next to it and Update says so.
 REPO = "ADHD-TISM/Mat-Hoffman-2-Recomp"
-LAUNCHER_VERSION = "2"
+LAUNCHER_VERSION = "3"
 
 GAME_NAME = "Mat Hoffman's Pro BMX 2"
 DISC_DIR = GAME_NAME        # the folder next to the launcher where people put their disc image
@@ -833,7 +833,7 @@ SETTINGS = [
     ("pad2", "Gameplay", "Player 2 pad", "choice", ["gamepad2", "gamepad1", "off"], "gamepad2",
      "Player 2 (Multiplayer): gamepad2 = second gamepad, gamepad1 = first gamepad (player 1 uses the keyboard), off. Needs gamepads on"),
     ("skip_intro", "Gameplay", "Skip intro movies", "bool", B01, "0",
-     "1 = skip the start-up movies (Acclaim and Z-Axis logos still show 2 s each); movies in Cool Stuff still play"),
+     "1 = skip the start-up movies (Activision O2, Rainbow Studios, the intro; each still shows briefly); road trip and rider movies still play"),
     ("scale", "Video", "Internal resolution", "choice", ["1", "2", "3", "4"], "2",
      "Internal 3D resolution: 1 = original PS2, 2-4 = sharper, with smoother edges (supersampled with the smooth filter; more GPU work)"),
     ("window_size", "Video", "Window size", "combo", ["auto", "640x480", "960x720", "1280x960", "1600x1200",

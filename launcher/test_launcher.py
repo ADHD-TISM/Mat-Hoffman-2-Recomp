@@ -173,8 +173,23 @@ def test_bad_offsets_are_a_clear_error(d):
     expect_fail(lambda: bl.safe_extract(z, os.path.join(d, "o"), strip=1), "damaged")
 
 
+def test_disc_folder_new_name_by_default(d):
+    check(os.path.basename(bl.Paths(d).discdir) == bl.DISC_DIR, "no folder yet: the new name")
+
+
+def test_disc_folder_old_name_still_used(d):
+    os.makedirs(os.path.join(d, "Mat Hoffman 2"))
+    check(os.path.basename(bl.Paths(d).discdir) == "Mat Hoffman 2", "only the old folder: keep using it")
+
+
+def test_disc_folder_new_name_wins(d):
+    os.makedirs(os.path.join(d, "Mat Hoffman 2"))
+    os.makedirs(os.path.join(d, bl.DISC_DIR))
+    check(os.path.basename(bl.Paths(d).discdir) == bl.DISC_DIR, "both folders: the new one")
+
+
 def main():
-    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
+    tests =[v for k, v in sorted(globals().items()) if k.startswith("test_")]
     failed = 0
     for t in tests:
         d = tempfile.mkdtemp(prefix="mh2lt-")

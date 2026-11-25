@@ -375,9 +375,16 @@ static itimer_t itimer[4];
 static u64 timer_period(const itimer_t *t);
 static void run_timers(void);
 
+/* logged once per library and index (a total budget of 40 hid new kinds once
+   one busy import had used it up) */
 static void unknown_import(const char *lib, int idx) {
-    static int warned;
-    if (warned++ < 40) LOG("iop: unimplemented import %s_%d (ra %08x)\n", lib, idx, IR[31]);
+    static struct { char lib[16]; int idx; } seen[256]; static int nseen;
+    int k;
+    for (k = 0; k < nseen; k++) if (seen[k].idx == idx && !strncmp(seen[k].lib, lib, 15)) break;
+    if (k == nseen && nseen < 256) {
+        snprintf(seen[nseen].lib, sizeof seen[nseen].lib, "%s", lib); seen[nseen].idx = idx; nseen++;
+        LOG("iop: unimplemented import %s_%d (ra %08x), returns 0; logged once\n", lib, idx, IR[31]);
+    }
     IR[2] = 0;
 }
 

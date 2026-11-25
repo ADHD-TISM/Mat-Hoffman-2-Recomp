@@ -204,11 +204,10 @@ static u8 axis(SHORT v, int flip) {
 static void gamepad_in(pad_in *p, const xi_state *x);
 
 /* skip_intro: the boot movies end when Start is pressed, so while one of them
-   plays (its .PSS was opened by name and the IPU decoded it within 10 frames)
-   player 1's Start is pulsed, 4 frames down, 4 up. Any other movie (Cool Stuff,
-   rider bios) ends intro mode, as does INTRO.PSS, the last boot movie, ending:
-   30 frames with no decode after it decoded at least once. Only decodes since
-   the open count, so the previous movie's last decode cannot end it early. */
+   plays (cdvd.c: its CD stream is open, g_boot_stream) player 1's Start is
+   pulsed, 4 frames down, 4 up. When the stream of INTRO.PSS, the last boot
+   movie, stops, intro mode ends for good, so later movies and the title are
+   left alone. */
 static int intro_movie = -1;   /* -1 boot, 1 intro movie open, 0 intro over */
 static int intro_last;         /* the open movie is INTRO.PSS */
 static u64 intro_opened;       /* frame the open movie was opened */
@@ -216,16 +215,16 @@ void pad_movie_opened(const char *nm) {
     if (g_log_pad) LOG("pad: movie %s opened at frame %llu\n", nm, (unsigned long long)g_frame);
     if (intro_movie == 0) return;
     const char *b = strrchr(nm, '\\'); b = b ? b + 1 : nm;
-    if (!_strnicmp(b, "ACCLAIM.PSS", 11) || !_strnicmp(b, "ZINTRO.PSS", 10) || !_strnicmp(b, "INTRO.PSS", 9)) {
+    /* Mat Hoffman 2's boot movies: Activision O2, Rainbow Studios, the intro (cdvd.c names them) */
+    if (!_strnicmp(b, "ACTIVIS.PSS", 11) || !_strnicmp(b, "RAINBOW.PSS", 11) || !_strnicmp(b, "INTRO.PSS", 9)) {
         intro_movie = 1; intro_last = !_strnicmp(b, "INTRO.PSS", 9); intro_opened = g_frame;
     } else intro_movie = 0;
 }
 static int intro_press(void) {
-    extern u64 g_ipu_last_frame;
+    extern int g_boot_stream;
     if (intro_movie != 1) return 0;
-    int decoded = g_ipu_last_frame > intro_opened;             /* this movie has decoded a picture */
-    if (decoded && g_frame - g_ipu_last_frame < 10) return g_cfg.skip_intro && (g_frame & 4);
-    if (decoded && intro_last && g_frame - g_ipu_last_frame > 30) intro_movie = 0;
+    if (g_boot_stream) return g_cfg.skip_intro && g_frame - intro_opened > 3 && (g_frame & 4);
+    if (intro_last) intro_movie = 0;             /* the intro's stream stopped: the boot movies are over */
     return 0;
 }
 

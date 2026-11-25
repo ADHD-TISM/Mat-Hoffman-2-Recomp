@@ -164,7 +164,7 @@ and circle taps; results ~25000.
    register reads above 0x12001000 alias the display registers; MSKPATH3 is
    not modelled (not needed so far: the game syncs textures with VIF1
    interrupts); cdvd.c image-type detection by size.
-4. Leftovers from the old game: skip_intro movie names in pad.c, menu.c texts,
+4. Leftovers from the old game: menu.c texts,
    widescreen hooks.
 5. Done 2026-11-23: runtime/vu_core.h holds the VU types, register files,
    inline helpers and VU_PAIR macros; recomp_vu.py writes one

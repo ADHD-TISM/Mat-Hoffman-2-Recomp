@@ -58,6 +58,11 @@ static void ee_put(u32 ea, const u8 *src, u32 n) {
 }
 
 /* ISO9660 lookup of "\DIR\NAME.EXT;1" (any case, either slash). 1 if found. */
+/* 1 while the CD stream is one of the boot movies (start .. stop): pad.c's
+   skip_intro presses Start then. The game decodes most of its video without
+   IPU commands, so IPU activity alone does not show that a movie plays. */
+int g_boot_stream;
+
 int cdvd_find(const char *path, u32 *lsn, u32 *size) {
     static u8 sec[2048];
     cdvd_read_host(16, 1, sec);
@@ -150,7 +155,19 @@ int cdvd_rpc(u32 sid, u32 fn, u8 *buf, u32 send_size, u32 recv_size) {
             u32 sub = rd(buf, 3), ret = 1;
             static u8 *tmp; static u32 cap;
             switch (sub) {
-            case 1: st_lsn = a0; st_on = 1; break;
+            case 1: {
+                st_lsn = a0; st_on = 1;
+                /* The game starts its movies by sector, not by name: tell pad.c which
+                   boot movie this is, for skip_intro. Other streams (music starts during
+                   the intro) are not reported: pad.c ends intro mode itself after the
+                   last boot movie. */
+                static const char *const boot[] = { "\\TRACKS\\UI\\ACTIVIS.PSS", "\\TRACKS\\UI\\RAINBOW.PSS", "\\TRACKS\\UI\\INTRO.PSS" };
+                static u32 boot_lsn[3]; static int have;
+                if (!have) { have = 1; for (int k = 0; k < 3; k++) { u32 sz; if (!cdvd_find(boot[k], &boot_lsn[k], &sz)) boot_lsn[k] = ~0u; } }
+                void pad_movie_opened(const char *nm);
+                g_boot_stream = 0;
+                for (int k = 0; k < 3; k++) if (boot_lsn[k] == a0) { pad_movie_opened(boot[k]); g_boot_stream = 1; }
+                break; }
             case 2: {
                 u32 n = a1 > 0x400 ? 0x400 : a1;
                 if (!st_on) n = 0;
@@ -158,7 +175,7 @@ int cdvd_rpc(u32 sid, u32 fn, u8 *buf, u32 send_size, u32 recv_size) {
                 if (n) { cdvd_read_host(st_lsn, n, tmp); ee_put(a2, tmp, n * 2048); st_lsn += n; }
                 ret = n;
                 break; }
-            case 3: st_on = 0; break;
+            case 3: st_on = 0; g_boot_stream = 0; break;
             case 4: case 9: st_lsn = a0; break;
             case 6: ret = st_on ? 64 : 0; break;        /* sectors waiting in the stream buffer */
             default: break;                             /* 5 init, 7 pause, 8 resume */

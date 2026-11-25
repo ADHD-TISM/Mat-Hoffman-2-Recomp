@@ -490,7 +490,11 @@ void ee_syscall(u32 pc) {
     case 0x7f: ret(32 << 20); return;
     case 0x5c: case 0x5d: case 0x5e: case 0x5f: case 0x60: case 0x61: case 0x62: ret(0); return;
     default:
-        LOG("kernel: unhandled syscall %#x%s a0=%08x a1=%08x (pc %08x)\n", n, irq ? " (i)" : "", A0, A1, pc);
+        {   /* once per syscall number (a busy one flooded the log), the rest with --log-sys */
+            static u8 seen[256];
+            if (!seen[n & 0xff]++ || g_log_sys)
+                LOG("kernel: unhandled syscall %#x%s a0=%08x a1=%08x (pc %08x), returns 0\n", n, irq ? " (i)" : "", A0, A1, pc);
+        }
         ret(0); return;
     }
 }
