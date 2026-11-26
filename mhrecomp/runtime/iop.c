@@ -190,6 +190,16 @@ void iop_run(void) {
             ee_set_event(th[i].wait_type == WT_DELAY && th[i].status == TS_WAIT ? th[i].wake_at : ee.cycles + 20000);
 }
 
+/* the earliest DelayThread wake-up of an IOP thread, for kernel.c recompute_next
+   (Codex review 2026-11-25: it used to be overwritten, so a 100 us PS2SOUND delay
+   slept until the next unrelated EE event) */
+u64 iop_next_wake(void) {
+    u64 n = ~0ull;
+    for (int i = 1; i < MAXT; i++)
+        if (th[i].used && th[i].status == TS_WAIT && th[i].wait_type == WT_DELAY && th[i].wake_at < n) n = th[i].wake_at;
+    return n;
+}
+
 static int create_thread(u32 entry, u32 stack_size, int prio, u32 gp) {
     for (int i = 1; i < MAXT; i++) if (!th[i].used) {
         ithread *t = &th[i]; void *fiber = t->fiber;

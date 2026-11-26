@@ -149,6 +149,16 @@ Fresh-card route: Start 3600/3900, X every 250 from 4300 to 11800 (the ride
 starts on an X at the challenge screen, ~frame 17300), then up held with X
 and circle taps; results ~25000.
 
+## IOP wake-ups (2026-11-25)
+kernel.c recompute_next overwrote the deadlines sif_poll set, so a
+PS2SOUND DelayThread (e.g. 100 us) slept until the next unrelated EE event.
+recompute_next now includes iop_next_wake() (iop.c), the earliest delayed
+IOP thread. Calling recompute_next before sif_poll instead (keeping all of
+sif_poll's requests) stalled the boot: the EE re-bound sids 12346/23456/
+34567 forever after the 34567 bind. Delay deadlines alone are not the cause
+(boot fine with them); which other sif_poll request causes it was not found.
+Real time Chicago: 37 slow frames, 13 underruns (before 45 / 10).
+
 ## Debug aids added
 - `ee_backtrace()` (cdvd.c): return addresses found on the guest stack.
 - `recomp_ee.py --bbtrace ADDR`: logs every block of one function

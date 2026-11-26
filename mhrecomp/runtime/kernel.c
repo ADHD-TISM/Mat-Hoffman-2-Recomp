@@ -219,6 +219,7 @@ static void recompute_next(void) {
     u64 n = next_vbon < next_vboff ? next_vbon : next_vboff;
     for (int i = 0; i < 64; i++) if (alarms[i].used && alarms[i].at < n) n = alarms[i].at;
     { u64 hw_timer_next(void); u64 t = hw_timer_next(); if (t < n) n = t; }
+    { u64 iop_next_wake(void); u64 t = iop_next_wake(); if (t < n) n = t; }   /* PS2SOUND's short delays */
     ee.next_event = n;
 }
 
@@ -251,10 +252,10 @@ void ee_event(void) {
             run_handler(alarms[i].handler, alarms[i].gp, i + 1, alarms[i].time, alarms[i].arg);
         }
     { void hw_timer_event(void); hw_timer_event(); }
-    /* Known (Codex review 2026-11-25): recompute_next overwrites the deadlines that
-       sif_poll sets with ee_set_event (IOP DelayThread wake-ups), so a short PS2SOUND
-       delay can sleep until the next unrelated event. Calling recompute_next first
-       stalled the boot at the logo screen; not fixed yet. */
+    /* sif_poll may ask to come back sooner (ee_set_event); recompute_next then sets
+       the next event again, and includes the IOP threads' DelayThread wake-ups
+       (iop_next_wake). Keeping every one of sif_poll's requests instead (calling
+       recompute_next first) stalled the boot: see NOTES.md. */
     sif_poll();
     recompute_next();
     if (pending_intc | pending_dmac) {
