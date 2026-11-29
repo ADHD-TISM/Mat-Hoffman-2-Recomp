@@ -159,6 +159,16 @@ sif_poll's requests) stalled the boot: the EE re-bound sids 12346/23456/
 (boot fine with them); which other sif_poll request causes it was not found.
 Real time Chicago: 37 slow frames, 13 underruns (before 45 / 10).
 
+## Scan of 2026-11-29
+- sif.c: mtapman sceMtapGetModVersion (sid 80000905) answers 3.0; libmtap
+  3.0 failed sceMtapInit on 0.0 ("Module version mismatch"). Other mtapman
+  calls answer zeros (no multitap). An RPC with no handler is logged once per
+  server and function; a full reply queue (64) is logged.
+- recomp_ee.py: C.EQ/C.LT/C.LE compare through fpu_in (PS2 float rules for
+  subnormals and NaN patterns loaded from data). 5740 compares.
+- Tested: 2-player split screen with a second pad (PAD2_SCRIPT) rides
+  Oklahoma City; Horse with one pad still works.
+
 ## Debug aids added
 - `ee_backtrace()` (cdvd.c): return addresses found on the guest stack.
 - `recomp_ee.py --bbtrace ADDR`: logs every block of one function

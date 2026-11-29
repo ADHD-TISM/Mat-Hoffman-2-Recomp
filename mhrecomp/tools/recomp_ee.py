@@ -344,10 +344,12 @@ def fop(i):
          0x24: f'{U(fd)} = fpu_cvtw({F(fs)});',
          0x28: f'{F(fd)} = fpu_max({F(fs)}, {F(ft)});',
          0x29: f'{F(fd)} = fpu_min({F(fs)}, {F(ft)});',
+         # C.cond compares as the PS2 does: a zero exponent is (signed) zero, an all-ones
+         # exponent is +-max, so data-loaded subnormals and NaN patterns order like there
          0x30: 'ee.fcr31 &= ~FPU_C;',
-         0x32: f'FPU_SETC({F(fs)} == {F(ft)});',
-         0x34: f'FPU_SETC({F(fs)} < {F(ft)});',
-         0x36: f'FPU_SETC({F(fs)} <= {F(ft)});'}
+         0x32: f'FPU_SETC(fpu_in({F(fs)}) == fpu_in({F(ft)}));',
+         0x34: f'FPU_SETC(fpu_in({F(fs)}) < fpu_in({F(ft)}));',
+         0x36: f'FPU_SETC(fpu_in({F(fs)}) <= fpu_in({F(ft)}));'}
     return m.get(fn, f'ee_bad(0x{i.a:08x}, 0x{i.w:08x});')
 
 def emit_simple(i):

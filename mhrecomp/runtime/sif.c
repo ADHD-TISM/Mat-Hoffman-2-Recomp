@@ -64,6 +64,7 @@ static void ee_copy_to(u32 ea, const u8 *src, u32 n) {
 }
 
 void sif_send_to_ee(u32 cid, const u32 *words, int nwords) {
+    if (qtail - qhead >= 64) { static int once; if (!once++) LOG("sif: more than 64 replies waiting for the EE, the oldest is lost\n"); }
     pkt_t *p = &queue[qtail & 63];
     u32 size = 16 + 4 * nwords;
     memset(p, 0, sizeof *p);
@@ -127,6 +128,15 @@ static void rpc_dispatch(server_t *s, u32 fn, u32 send_size, u32 recv_size) {
     case 0x80000100: case 0x80000101: {   /* padman: pad.c */
         void pad_rpc(u8 *b); pad_rpc(buf);
         return; }
+    case 0x80000905:     /* mtapman, sceMtapGetModVersion: libmtap 3.0 wants major 3, else sceMtapInit
+                            fails ("Module version mismatch [libmtap.a = 3.0, mtapman.irx = 0.0]") */
+        if (recv_size && recv_size <= 0x10000) memset(buf, 0, recv_size);
+        iopw32(s->buf, 0x0300);
+        return;
+    case 0x80000901: case 0x80000902: case 0x80000903: case 0x80000904:
+        /* mtapman port open / close / get connection / change priority: all zero = no multitap */
+        if (recv_size && recv_size <= 0x10000) memset(buf, 0, recv_size);
+        return;
     case 0x80000400: {   /* mcserv: mc.c, memory card over host files */
         void mc_rpc(u32 fn, u8 *b); mc_rpc(fn, buf);
         return; }
@@ -163,6 +173,12 @@ static void rpc_dispatch(server_t *s, u32 fn, u32 send_size, u32 recv_size) {
     default: {
         int cdvd_rpc(u32 sid, u32 fn, u8 *buf, u32 send_size, u32 recv_size);
         if (cdvd_rpc(s->sid, fn, buf, send_size, recv_size)) return;
+        {   /* no handler: the reply is zeros. Say so once per server and function. */
+            static struct { u32 sid, fn; } seen[64]; static int nseen; int k;
+            for (k = 0; k < nseen; k++) if (seen[k].sid == s->sid && seen[k].fn == fn) break;
+            if (k == nseen && nseen < 64) { seen[nseen].sid = s->sid; seen[nseen].fn = fn; nseen++;
+                LOG("sif: rpc sid=%08x fn=%u is not implemented, answered with zeros; logged once\n", s->sid, fn); }
+        }
         if (recv_size && recv_size <= 0x10000) memset(buf, 0, recv_size);
         return; }
     }
