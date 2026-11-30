@@ -258,17 +258,12 @@ static int cd_read(u32 lsn, u32 count, u32 dst) {
         disc_image = fopen(g_disc_image, "rb");
         if (!disc_image) { LOG("iop: cannot open disc image %s\n", g_disc_image); exit(1); }
     }
-    /* raw .bin (2352-byte MODE2 sectors, data at 24) or a plain .iso (2048-byte sectors) */
-    static int iso = -1;
-    if (iso < 0) {
-        _fseeki64(disc_image, 0, SEEK_END);
-        long long n = _ftelli64(disc_image);
-        iso = n % 2352 != 0 && n % 2048 == 0;
-    }
+    /* raw .bin (2352-byte sectors) or a plain .iso (2048-byte sectors): see cdvd_layout */
+    static int ss, off;
+    if (!ss) cdvd_layout(disc_image, &ss, &off);
     /* one seek + read per 64 sectors (was one per sector, ~170 ms at movie starts) */
     static u8 buf[64 * 2352];
     static long long pos = -1;                  /* file position after the last read, to skip seeks */
-    int ss = iso ? 2048 : 2352, off = iso ? 0 : 24;
     for (u32 k = 0; k < count; ) {
         u32 n = count - k < 64 ? count - k : 64;
         long long at = (long long)(lsn + k) * ss;

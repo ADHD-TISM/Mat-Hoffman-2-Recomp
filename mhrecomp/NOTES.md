@@ -359,10 +359,9 @@ of GS_SHOT with GS_SHOT_WINDOW (window capture), not of the game.
 2. Reach the other 6 road trip cities and the 4 secret levels (Austin,
    Daytona, SF, halfpipe, Hawaii): needs their unlock flags found (only
    Chicago opens with MH2_UNLOCK). Saves: done, see Saves.
-3. Codex review findings still open (see memory use-codex-for-reviews): GS
-   register reads above 0x12001000 alias the display registers; MSKPATH3 is
-   not modelled (not needed so far: the game syncs textures with VIF1
-   interrupts); cdvd.c image-type detection by size.
+3. Codex review findings: MSKPATH3 is not modelled (not needed so far: the
+   game syncs textures with VIF1 interrupts). Done: GS register reads above
+   0x12001000 return 0 (hw.c); disc image layout, see "Soak and disc image".
 4. Leftovers from the old game: menu.c texts,
    widescreen hooks.
 5. Done 2026-11-23: runtime/vu_core.h holds the VU types, register files,
@@ -428,3 +427,21 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
 - Still open in gs_gl.c, both conservative and not met by this game: a Z buffer
   whose render target was evicted is not downloaded before a transfer reads it;
   the Z extent for 16-bit Z formats is over-estimated (ztarget has no format).
+
+## Soak and disc image (2026-11-30, evening)
+- Soak: tools-free script (PAD_SCRIPT with a new pad state every 60 frames:
+  pedal, jump, turns, tricks), turbo, 20,000 frames, all 12 picker levels. All
+  exit 0. Each run rides a full 2:00 session, shows "run results" and starts a
+  second session; tricks land and score. That holds for IDs 8, 9, 10 and 14
+  too (the results screen draws; saving after them stays untested and unsafe).
+  119,837 SIF packets in the 12 runs, 0 held back; 1 hold in a 12,000-frame
+  San Francisco trial.
+- Disc image layout: cdvd.c, iop.c and the launcher each guessed .iso or raw
+  .bin from the file size, with three different rules. A raw image of 128 x N
+  sectors divides by 2048 and an .iso of 147 x N sectors divides by 2352. Now
+  all three look for the volume descriptor (1, "CD001") at sector 16 at the
+  three possible offsets (cdvd_layout in cdvd.c; Image in mh2launcher.py).
+  Checked: the launcher refused a 147 x 20 sector .iso before and reads it now;
+  a raw MODE2 copy of the disc with 128 x 17,313 sectors did not boot on the
+  old build (47 frames) and now reaches the menu with the same picture and the
+  same VU1 run count as the .iso.

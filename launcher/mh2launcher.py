@@ -471,14 +471,18 @@ class Image:
     """Reads files from the root directory of a raw 2352-byte-sector .bin or a 2048-byte-sector .iso."""
     def __init__(self, path):
         self.path = resolve_image(path)
-        n = os.path.getsize(self.path)
-        if n % 2352 == 0:
-            self.ss = 2352
-        elif n % 2048 == 0:
-            self.ss = 2048
-        else:
-            raise Fail("%s is not a disc image (its size fits neither .bin nor .iso sectors)" % os.path.basename(self.path))
         self.f = open(self.path, "rb")
+        # The volume descriptor at sector 16 tells the layout. The file size does not:
+        # an .iso of 147 x N sectors divides by 2352 too, and a .bin of 128 x N by 2048.
+        self.ss = 0
+        for ss, off in ((2048, 0), (2352, 24), (2352, 16)):
+            self.f.seek(16 * ss + off)
+            if self.f.read(6) == b"\x01CD001":
+                self.ss = ss
+                break
+        if not self.ss:
+            self.f.close()
+            raise Fail("%s is not a game disc image (no ISO 9660 file system)" % os.path.basename(self.path))
 
     def close(self):
         self.f.close()

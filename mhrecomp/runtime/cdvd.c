@@ -7,7 +7,7 @@
  * SIF DMA; the read ends at once (no seek or read time is modelled).
  *
  * The disc is the image named by g_disc_image: a plain .iso (2048-byte
- * sectors) or a raw .bin (2352-byte MODE2 sectors, data at offset 24). */
+ * sectors) or a raw .bin (2352-byte sectors, data at offset 24 for MODE2, 16 for MODE1). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,13 +22,33 @@ extern int g_log_sys;
 static FILE *img;
 static int sec_size = 2048, sec_off = 0;
 
+/* Sector size and data offset of an open disc image (also used by iop.c). */
+void cdvd_layout(FILE *f, int *size, int *off) {
+    /* The volume descriptor at sector 16 starts with 1, "CD001". Look for it at the
+       three places it can sit: a plain image, a raw MODE2 image (24 bytes of sync,
+       header and subheader first) and a raw MODE1 image (16 bytes). The file size
+       alone does not tell: a raw image of 128 x N sectors divides by 2048 too. */
+    static const struct { int size, off; } lay[3] = { { 2048, 0 }, { 2352, 24 }, { 2352, 16 } };
+    for (int k = 0; k < 3; k++) {
+        u8 id[6] = { 0 };
+        _fseeki64(f, 16LL * lay[k].size + lay[k].off, SEEK_SET);
+        if (fread(id, 1, 6, f) == 6 && id[0] == 1 && !memcmp(id + 1, "CD001", 5)) {
+            *size = lay[k].size; *off = lay[k].off;
+            return;
+        }
+    }
+    _fseeki64(f, 0, SEEK_END);      /* no descriptor found: guess from the size, as before */
+    long long n = _ftelli64(f);
+    int raw = n % 2352 == 0 && n % 2048 != 0;
+    *size = raw ? 2352 : 2048; *off = raw ? 24 : 0;
+    LOG("cdvd: no ISO9660 volume descriptor in %s, reading it as %d-byte sectors\n", g_disc_image, *size);
+}
+
 static void img_open(void) {
     if (img) return;
     img = fopen(g_disc_image, "rb");
     if (!img) { LOG("cdvd: cannot open disc image %s\n", g_disc_image); exit(1); }
-    _fseeki64(img, 0, SEEK_END);
-    long long n = _ftelli64(img);
-    if (n % 2352 == 0 && n % 2048 != 0) { sec_size = 2352; sec_off = 24; }
+    cdvd_layout(img, &sec_size, &sec_off);
 }
 
 /* read `count` sectors at `lsn` into host memory; missing sectors read as 0 */
@@ -54,7 +74,7 @@ void cdvd_read_host(u32 lsn, u32 count, u8 *dst) {
             if (!once++) LOG("cdvd: read of lsn %u goes past the end of the disc image: is %s complete?\n", lsn + k, g_disc_image);
             memset(raw, 0, sizeof raw);
         }
-        memcpy(dst + k * 2048, raw + 24, 2048);
+        memcpy(dst + k * 2048, raw + sec_off, 2048);
     }
 }
 
