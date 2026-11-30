@@ -338,6 +338,16 @@ tools/sheet.py dropped leading pixel bytes that are ASCII whitespace until
 336298e: any "green" or "purple" frame on a sheet made before that is the
 tool, not the game.
 
+## Boston speed (2026-11-30)
+Real time, 7540 timed frames, Session route, build of 59ce861:
+- window, no capture: 18 frames over 17 ms, 8 over 25 ms, none over 50 ms;
+  the EE waited 4.9 s in full syncs after frame 5000 (about 1.9 ms a frame,
+  the GS read-backs);
+- no window: 26 over 17 ms, 12 over 25 ms;
+- Oklahoma City in a window for comparison: 35 over 17 ms, 1 over 25 ms.
+The "500 of 8940 frames over 17 ms" of the earlier window run was the cost
+of GS_SHOT with GS_SHOT_WINDOW (window capture), not of the game.
+
 ## Debug aids added
 - `ee_backtrace()` (cdvd.c): return addresses found on the guest stack.
 - `recomp_ee.py --bbtrace ADDR`: logs every block of one function
