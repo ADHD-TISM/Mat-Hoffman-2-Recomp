@@ -277,6 +277,31 @@ XYOFFSET / context?), and read the VU1 program that eats the rows (data at
 0x4e and 0x76 + TOPS). Boston's extra VU1 programs must be recorded again.
 The lens-flare style 16x16 Z probes (main Z buffer) now get real depth.
 
+## Boston water: what was ruled out (2026-11-29, last pass)
+- Dropping the 18036-qword ref (test hack in hw.c, removed) gives a correct
+  Boston without a water surface: the diagonal sheets are the water program's
+  own output, nothing else is wrong in the level.
+- The water program is VU1 code 69b08200757e5fa6 (entries 0000, 0020, 0c80;
+  each row's MSCNT resumes at 0c80; idle loop at 0d18). It is interpreted.
+  It chains DIV and ELENG without WAITQ/WAITP (mulq + div in one pair, eleng,
+  eleng, mfp), so it depends on exact Q/P pipeline timing and on FDIV/EFU
+  stalls. Divide by zero already gives +-max.
+- Tried and reverted: making a new EFU operation commit the pending P (as
+  q_set does for Q). No change in the picture, not verified, so not kept.
+- Register trace of the off-screen pass: FRAME 2300/6, XYOFFSET x 1887 for
+  the 322-wide clear, then x 2019 with SCISSOR 0-57 / 0-58 for the 58-wide
+  clear and all 13 quads. Nothing is drawn at x 60-117 (second colour block).
+- Boston needs 11 VU1 programs that are not in the recompiled set:
+  12923f0f1a87d1f2 405faa12707c452b 681dc759a4082814 69b08200757e5fa6
+  739e7ffc5c4103b9 7858688619b89aa5 a130777d46c12e97 a17b4b9d46dc8b56
+  a2bb5c82d9914659 d683c32f70c1ef0a ffa9085dfe00dd46.
+- Next ideas: trace one row through 69b08200 (inputs at 0x4e-0x7a, outputs
+  kicked from the three buffers named at 0x43-0x45) and check the first
+  vertex by hand; model the FDIV/EFU stall cycles in the Q/P pipeline; check
+  the instruction-pair timing of MFP against P latency.
+- Scripted Chicago runs of one build now differ in 2 of 11 screenshots (rider
+  pose a frame apart). Not investigated; they were 11 of 11 before 02d0829.
+
 ## Debug aids added
 - `ee_backtrace()` (cdvd.c): return addresses found on the guest stack.
 - `recomp_ee.py --bbtrace ADDR`: logs every block of one function
