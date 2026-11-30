@@ -317,6 +317,16 @@ screenshots (frames 5000-7500); Chicago with VU_CHECK=1: 16971744 recompiled
 runs checked, 0 mismatches, picture correct. Not checked against a console.
 Still open for Boston: its 11 VU1 programs are interpreted (slow).
 
+## 61 VU1 programs (2026-11-29)
+Recorded in Session mode in Chicago, Boston, Las Vegas, Los Angeles and
+Portland (9500 frames each, riding with a jump, a trick and turns): 20 new
+programs, and 9 known ones gained entry points. gen_vu holds 61 .pcs,
+vu_recipe.json 61 snapshots in 674 pieces, all found in SLUS_203.35.
+VU_CHECK=1 over 8000 frames per level: 78.3 million recompiled runs, 0
+mismatches, no program interpreted. Boston in turbo: frames over 25 ms went
+from 1475 to 81 of about 8000. New Orleans and the secret levels are not
+recorded (not reached yet).
+
 ## Debug aids added
 - `ee_backtrace()` (cdvd.c): return addresses found on the guest stack.
 - `recomp_ee.py --bbtrace ADDR`: logs every block of one function
