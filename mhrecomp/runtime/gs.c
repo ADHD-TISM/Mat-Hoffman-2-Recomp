@@ -213,7 +213,11 @@ static void local_to_local(void) {
     u32 ssx = F(p, 0, 11), ssy = F(p, 16, 11), dsx = F(p, 32, 11), dsy = F(p, 48, 11);
     u32 w = F(r, 0, 12), h = F(r, 32, 12);
     u32 b0, b1; gs_rect_blocks(spsm, sbp, sbw, ssx, ssy, w, h, &b0, &b1);
-    gsgl_sync_vram_exact(b0, b1);
+    /* Pixels moved into or out of a Z format are data (Boston's water), so the
+     * source is read at the GS sample points. A plain colour copy takes the
+     * cheaper write-back: the exact one reads scale * scale times the pixels. */
+    if ((spsm & 0x30) == 0x30 || (dpsm & 0x30) == 0x30) gsgl_sync_vram_exact(b0, b1);
+    else gsgl_sync_vram(b0, b1);
     gsgl_sync_z(sbp, sbw, spsm, ssx, ssy, w, h);
     gs_rect_blocks(dpsm, dbp, dbw, dsx, dsy, w, h, &b0, &b1);
     gsgl_sync_vram(b0, b1);

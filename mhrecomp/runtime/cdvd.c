@@ -67,12 +67,12 @@ static void ee_put(u32 ea, const u8 *src, u32 n) {
     }
 }
 
-/* ISO9660 lookup of "\DIR\NAME.EXT;1" (any case, either slash). 1 if found. */
 /* 1 while the CD stream is one of the boot movies (start .. stop): pad.c's
    skip_intro presses Start then. The game decodes most of its video without
    IPU commands, so IPU activity alone does not show that a movie plays. */
 int g_boot_stream;
 
+/* ISO9660 lookup of "\DIR\NAME.EXT;1" (any case, either slash). 1 if found. */
 int cdvd_find(const char *path, u32 *lsn, u32 *size) {
     static u8 sec[2048];
     cdvd_read_host(16, 1, sec);

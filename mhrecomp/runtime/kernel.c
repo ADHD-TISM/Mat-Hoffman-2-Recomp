@@ -497,7 +497,8 @@ void ee_syscall(u32 pc) {
     default:
         {   /* once per syscall number (a busy one flooded the log), the rest with --log-sys */
             static u8 seen[256];
-            if (!seen[n & 0xff]++ || g_log_sys)
+            int first = !seen[n & 0xff]; seen[n & 0xff] = 1;
+            if (first || g_log_sys)
                 LOG("kernel: unhandled syscall %#x%s a0=%08x a1=%08x (pc %08x), returns 0\n", n, irq ? " (i)" : "", A0, A1, pc);
         }
         ret(0); return;

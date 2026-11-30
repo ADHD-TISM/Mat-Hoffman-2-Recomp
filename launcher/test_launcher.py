@@ -189,7 +189,7 @@ def test_disc_folder_new_name_wins(d):
 
 
 def main():
-    tests =[v for k, v in sorted(globals().items()) if k.startswith("test_")]
+    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     failed = 0
     for t in tests:
         d = tempfile.mkdtemp(prefix="mh2lt-")

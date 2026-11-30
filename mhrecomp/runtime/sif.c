@@ -131,12 +131,12 @@ static void rpc_dispatch(server_t *s, u32 fn, u32 send_size, u32 recv_size) {
         return; }
     case 0x80000905:     /* mtapman, sceMtapGetModVersion: libmtap 3.0 wants major 3, else sceMtapInit
                             fails ("Module version mismatch [libmtap.a = 3.0, mtapman.irx = 0.0]") */
-        if (recv_size && recv_size <= 0x10000) memset(buf, 0, recv_size);
+        if (recv_size) memset(buf, 0, recv_size < 0x2000u ? recv_size : 0x2000u);   /* a server buffer is 0x2000 bytes */
         iopw32(s->buf, 0x0300);
         return;
     case 0x80000901: case 0x80000902: case 0x80000903: case 0x80000904:
         /* mtapman port open / close / get connection / change priority: all zero = no multitap */
-        if (recv_size && recv_size <= 0x10000) memset(buf, 0, recv_size);
+        if (recv_size) memset(buf, 0, recv_size < 0x2000u ? recv_size : 0x2000u);   /* a server buffer is 0x2000 bytes */
         return;
     case 0x80000400: {   /* mcserv: mc.c, memory card over host files */
         void mc_rpc(u32 fn, u8 *b); mc_rpc(fn, buf);
@@ -144,7 +144,7 @@ static void rpc_dispatch(server_t *s, u32 fn, u32 send_size, u32 recv_size) {
     case 0x80000701: {   /* sdrdrv (libsd remote): block-transfer streams go to spu2.c */
         u32 ch = iop32(s->buf + 4) & 1, mode = iop32(s->buf + 8), addr = iop32(s->buf + 12), size = iop32(s->buf + 16);
         u32 a0 = iop32(s->buf + 4), a1 = mode, a2 = addr, a3 = size, a4 = iop32(s->buf + 20);   /* read before the reply clears them */
-        if (recv_size && recv_size <= 0x10000) memset(buf, 0, recv_size);   /* same buffer as the args */
+        if (recv_size) memset(buf, 0, recv_size < 0x2000u ? recv_size : 0x2000u);   /* a server buffer is 0x2000 bytes */   /* same buffer as the args */
         if (fn == 0x80e0) {          /* BlockTrans(ch, mode, addr, size, ...); mode & 3: 0/3 write, 2 stop */
             if ((mode & 3) == 2) spu2_block_stop(ch); else spu2_block_start(ch, addr, size);
             if (g_log_sys) LOG("sdr: block trans ch%u mode %#x addr %08x size %#x\n", ch, mode, addr, size);
@@ -180,7 +180,7 @@ static void rpc_dispatch(server_t *s, u32 fn, u32 send_size, u32 recv_size) {
             if (k == nseen && nseen < 64) { seen[nseen].sid = s->sid; seen[nseen].fn = fn; nseen++;
                 LOG("sif: rpc sid=%08x fn=%u is not implemented, answered with zeros; logged once\n", s->sid, fn); }
         }
-        if (recv_size && recv_size <= 0x10000) memset(buf, 0, recv_size);
+        if (recv_size) memset(buf, 0, recv_size < 0x2000u ? recv_size : 0x2000u);   /* a server buffer is 0x2000 bytes */
         return; }
     }
 }
