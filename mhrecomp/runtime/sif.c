@@ -144,7 +144,7 @@ static void rpc_dispatch(server_t *s, u32 fn, u32 send_size, u32 recv_size) {
     case 0x80000701: {   /* sdrdrv (libsd remote): block-transfer streams go to spu2.c */
         u32 ch = iop32(s->buf + 4) & 1, mode = iop32(s->buf + 8), addr = iop32(s->buf + 12), size = iop32(s->buf + 16);
         u32 a0 = iop32(s->buf + 4), a1 = mode, a2 = addr, a3 = size, a4 = iop32(s->buf + 20);   /* read before the reply clears them */
-        if (recv_size) memset(buf, 0, recv_size < 0x2000u ? recv_size : 0x2000u);   /* a server buffer is 0x2000 bytes */   /* same buffer as the args */
+        if (recv_size) memset(buf, 0, recv_size < 0x2000u ? recv_size : 0x2000u);   /* the 0x2000-byte server buffer, the same one as the args */
         if (fn == 0x80e0) {          /* BlockTrans(ch, mode, addr, size, ...); mode & 3: 0/3 write, 2 stop */
             if ((mode & 3) == 2) spu2_block_stop(ch); else spu2_block_start(ch, addr, size);
             if (g_log_sys) LOG("sdr: block trans ch%u mode %#x addr %08x size %#x\n", ch, mode, addr, size);
@@ -223,7 +223,7 @@ static void iop_command(const u8 *pk) {
         server_t *s = &srv[sidx];
         if (s->lle) { iop_rpc_request(s->sid, w[8], w[9], w[10], w[11], &w[4]); return; }
         rpc_dispatch(s, w[8], w[9], w[11]);
-        if (w[11] && w[10]) ee_copy_to(w[10], iop_ram + (s->buf & 0x1fffff), w[11]);
+        if (w[11] && w[10]) ee_copy_to(w[10], iop_ram + (s->buf & 0x1fffff), w[11] < 0x2000u ? w[11] : 0x2000u);   /* no more than the server buffer */
         u32 r[8] = { w[4], w[5], w[6], w[7], SIF_CMD_RPC_CALL, 0x1000u + sidx * 0x40u, s->buf, s->buf };
         sif_send_to_ee(SIF_CMD_RPC_END, r, 8);
         return; }
