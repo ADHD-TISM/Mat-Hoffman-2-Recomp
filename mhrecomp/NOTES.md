@@ -387,7 +387,7 @@ Daytona, San Francisco, Austin, Halfpipe (track IDs 0-10 and 14).
 - Scripted route: finish the picker presses before the first X. An X at frame
   4100 with presses 70 frames apart from 3600 commits after 8 presses; this
   made four "positions" load the same level in the first survey.
-- Checked with `right` x 7..11, 7,500 frames each: Hawaii, Daytona, San
-  Francisco, Austin, Halfpipe all load. Hawaii still interprets VU1 programs
-  b51386a70f4fa2d3 and 2d90aa82b9c0ad74, Halfpipe a94b7a9c8bde66a5 and
-  2b8f7d8368d618c3 (not recorded yet).
+- Survey 2026-11-30: `right` x 0..11, 10,000 frames each, VU_RECORD: all 12
+  levels load. 13 new VU1 programs (Hawaii 2, Halfpipe 3, Portland 7, Boston
+  1) and 4 gained entries: 76 programs, recipe 850 pieces. Same 12 runs with
+  VU_CHECK: 222.7 million runs, 0 mismatches, nothing interpreted.
