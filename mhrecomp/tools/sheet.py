@@ -14,6 +14,8 @@ def read_ppm(p):
         i = d.index(b'\n', i) + 1
     w, h = (int(v) for v in d[:i].split()[1:3])
     px = d[i:i + w * h * 3]
+    if len(px) != w * h * 3:   # a screenshot cut off while it was written: say so, do not build a skewed sheet
+        raise ValueError(f'{p}: {len(px)} bytes of pixel data, {w * h * 3} expected')
     if DIV > 1:   # SHEET_DIV=N: keep every Nth pixel and line (big sheets do not open in the viewer)
         rows = [px[y * w * 3:(y + 1) * w * 3] for y in range(0, h, DIV)]
         rows = [b''.join(r[x * 3:x * 3 + 3] for x in range(0, w, DIV)) for r in rows]
