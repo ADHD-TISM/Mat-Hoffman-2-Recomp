@@ -327,6 +327,17 @@ mismatches, no program interpreted. Boston in turbo: frames over 25 ms went
 from 1475 to 81 of about 8000. New Orleans and the secret levels are not
 recorded (not reached yet).
 
+## Level list of the cheat (2026-11-30)
+With presses 70 frames apart: Right x3 and x4 stay on Boston, Left x4 and x5
+stay on Portland. The level select cheat opens exactly six levels in Session
+mode: Portland, Los Angeles, Las Vegas, Oklahoma City, Chicago, Boston. New
+Orleans and the secret levels need road trip progress (or another unlock).
+All six ride with correct pictures, no interpreted VU1 program and no error
+in the log (build of 59ce861).
+tools/sheet.py dropped leading pixel bytes that are ASCII whitespace until
+336298e: any "green" or "purple" frame on a sheet made before that is the
+tool, not the game.
+
 ## Debug aids added
 - `ee_backtrace()` (cdvd.c): return addresses found on the guest stack.
 - `recomp_ee.py --bbtrace ADDR`: logs every block of one function
