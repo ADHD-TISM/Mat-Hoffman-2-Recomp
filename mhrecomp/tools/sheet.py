@@ -5,9 +5,15 @@ DIV = int(os.environ.get('SHEET_DIV', '1'))
 
 def read_ppm(p):
     d = open(p, 'rb').read()
-    parts = d.split(None, 4)
-    w, h = int(parts[1]), int(parts[2])
-    px = parts[4][:w * h * 3]
+    # The header is three lines ("P6", "W H", "255"). Do not split the whole file on
+    # whitespace: pixel bytes 0x09-0x0d and 0x20 at the start of the data are
+    # whitespace too and were dropped, which shifted every pixel by one or two
+    # bytes (a dark first pixel turned the whole picture green or purple).
+    i = 0
+    for _ in range(3):
+        i = d.index(b'\n', i) + 1
+    w, h = (int(v) for v in d[:i].split()[1:3])
+    px = d[i:i + w * h * 3]
     if DIV > 1:   # SHEET_DIV=N: keep every Nth pixel and line (big sheets do not open in the viewer)
         rows = [px[y * w * 3:(y + 1) * w * 3] for y in range(0, h, DIV)]
         rows = [b''.join(r[x * 3:x * 3 + 3] for x in range(0, w, DIV)) for r in rows]
