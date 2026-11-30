@@ -104,6 +104,7 @@ static void dma_continue(int ch) {
             u32 qwc = tag & 0xffff, id = (tag >> 28) & 7, addr = (u32)(tag >> 32) & 0xfffffff0u;
             if (tag >> 63) addr |= 0x80000000u;
             int asp = (r[0] >> 4) & 3, end = 0;
+            { extern int g_log_vif; if (g_log_vif && ch == 1) LOG("dma1: tag at %08x: id %u qwc %u addr %08x asp %d tte %d codes %08x %08x\n", tadr, id, qwc, addr, asp, tte, *(const u32 *)(tp + 8), *(const u32 *)(tp + 12)); }
             if (tte && (ch == 0 || ch == 1)) {
                 /* upper 64 bits of the tag go to the VIF as two codes */
                 u8 q[16] = {0}; memcpy(q + 8, tp + 8, 8);

@@ -199,6 +199,55 @@ Real time Chicago: 37 slow frames, 13 underruns (before 45 / 10).
   needs a release entry after each press ("1700:start,1710:,..."); without
   it the game sits at the title screen and every later measurement is wrong.
 
+## Level select and the Boston fault (2026-11-29)
+Level select cheat (the game's own): at "Press Start" press Square, Right,
+Right, Triangle, Down, Square. The level map then shows the routes open (white
+instead of red). It opens levels in Session / Free ride, not in Road trip.
+Scripted (vblank numbers, each press 8 frames, then a release entry):
+Start 1700, 1900; the six code buttons from 2250 every 24; Start 2500; Down
+2750 (session); X 2950, 3150, 3350 (session, time, rider); Left/Right from
+3600 every 30 on the level select screen; X every 200 from 4100; riding by
+~4700. Right x1 Chicago, x2 Boston; Left x1 Las Vegas, x2 Los Angeles, x3
+Portland. More presses stayed on Boston / Portland (list end or my timing).
+GS_SHOT file numbers run ahead of the script's frame numbers.
+- Loaded and ridden in Session: Oklahoma City, Chicago, Las Vegas, Los
+  Angeles, Portland: no missing code, pictures correct.
+- VU1 programs not yet recompiled ("not recompiled, interpreting", slow):
+  Chicago session 835bd9121dfd90b1; a2bb5c82d9914659 (all new levels);
+  Las Vegas 7079571abd2e2a9c bc464eadc256a021; Los Angeles bd27314b4eb0e804
+  db05bd0f19404f84; Portland 2413c65182213362 7079571abd2e2a9c
+  bc464eadc256a021 36eb699628b4713d c0ad1b26656a1a68. Record with VU_RECORD
+  and add to vu_recipe.json. Do not record in Boston (see below).
+- BOSTON IS BROKEN: black sky, a strip of large font glyphs along the top,
+  HUD partly overdrawn. Same with VU_INTERP=1, so not the VU recompiler.
+  Trail so far:
+  - An effect object (at 017d2a40 in the scripted run; 334 and 6012 in its
+    fields) has a particle buffer of 6012 x 3 = 18036 qwords at 01874900. Every
+    second frame fn 2ec140 writes its DMA tag (ref, qwc 0x4674, ra 2ec358) and
+    fn 221bd8.. links it into the VIF1 chain (ra 221d0c).
+  - At DMA time that buffer does not hold VIF packets: it holds unrelated
+    live data (small ints, pointers 017bxxxx, then MPG microcode uploads).
+    VIF1 parses all 72144 words: pointers decode as STCYCL (the last one
+    leaves CL 24 / WL 35 for the rest of the frame; other levels run 4/4), and
+    the MPG commands in the junk reload VU1 programs (Boston's "new" programs
+    69b08200757e5fa6, a17b4b9d46dc8b56 are probably products of this).
+  - The sky program (12923f0f1a87d1f2, entry 0x80) kicks a fixed packet at VU
+    address 0x25; in Boston 0x24-0x27 hold 127.0 rows instead, so the sky
+    keeps the previous texture (the HUD font) and colour 0.
+  - Not found yet: why the buffer holds other data. Candidates: the fill
+    routine (fn 2ec470, the MMI code whose PMFHL/PMULTH cases were added
+    untested) writes elsewhere or not at all; or the buffer pointer is
+    wrong (allocation / heap top differs from a console).
+  - Also seen: the same object renders to 0x2300 (inside the main Z buffer)
+    and copies 20x334 / 4x334 strips there with local->local, psm 0x30.
+- Dead end: swapping the level folder in the game's fopen (fn 1dd4b0) to
+  load a locked level in Oklahoma City's place. The game crashes on the
+  mismatched tables (call to 003fd700); removed again.
+- New switches: LOG_VIF_LEVEL=<n> with LOG_GS_FROM=<frame> turns VIF logging
+  on late; with VIF logging on, hw.c logs every VIF1 DMA chain tag ("dma1:").
+  A watch build: `touch runtime/ee.h; OPT="-O2 -DEE_WATCH" sh build.sh`, then
+  EE_WATCH=addr:len logs every store with the frame and ra.
+
 ## Debug aids added
 - `ee_backtrace()` (cdvd.c): return addresses found on the guest stack.
 - `recomp_ee.py --bbtrace ADDR`: logs every block of one function

@@ -596,10 +596,10 @@ void gif_dma(const u8 *p, u32 nqw, int path) {
 void gs_vsync(void) {
     if (g_gs_mt) gst_present(gs_priv); else gs_present_from(gs_priv);
     gsgl_pump();
-    {   /* LOG_GS_FROM=<frame> LOG_GS_LEVEL=<n>: switch GS logging on late */
+    {   /* LOG_GS_FROM=<frame> LOG_GS_LEVEL=<n> [LOG_VIF_LEVEL=<n>]: switch GS (and VIF) logging on late */
         static int init; static u64 from; static int lvl;
         if (!init) { init = 1; const char *e = getenv("LOG_GS_FROM"); if (e) { from = strtoull(e, 0, 10); lvl = getenv("LOG_GS_LEVEL") ? atoi(getenv("LOG_GS_LEVEL")) : 2; } }
-        if (from && g_frame == from) { g_log_gs = lvl; LOG("gs: logging level %d from frame %llu\n", lvl, (unsigned long long)g_frame); }
+        if (from && g_frame == from) { g_log_gs = lvl; { extern int g_log_vif; const char *v = getenv("LOG_VIF_LEVEL"); if (v) g_log_vif = atoi(v); } LOG("gs: logging level %d from frame %llu\n", lvl, (unsigned long long)g_frame); }
     }
     if (g_log_gs && g_frame % 60 == 0) {
         static clock_t last; clock_t now = clock();
