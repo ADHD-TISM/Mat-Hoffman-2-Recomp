@@ -1193,13 +1193,13 @@ void gsgl_sync_z(u32 zbp, u32 zbw, u32 zpsm, u32 x, u32 y, u32 w, u32 h) {
     for (int i = 0; i < NT && !t; i++) if (tg[i].used && tg[i].ztex && tg[i].zbp == zbp && tg[i].w == zbw * 64) t = &tg[i];
     if (!t) return;
     for (int i = 0; i < 16; i++) if (zt[i].used && zt[i].tex == t->ztex) z = &zt[i];
-    if (!z || y >= TH || x >= 2048) return;
+    if (!z || y >= t->hmax || x >= 2048) return;   /* rows past hmax were never drawn */
     if (x + w > t->w) w = x < t->w ? t->w - x : 0;
     if (x + w > 2048) w = 2048 - x;   /* GS coordinates end at 2047; local[] has 2048 columns */
     /* Depth is kept in render-target rows. A draw into a frame buffer that starts
      * below its target's first row (yoff > 0 in gsgl_flush) has its depth yoff rows
      * lower than this reads. Not handled: no transfer source seen so far needs it. */
-    if (y + h > TH) h = TH - y;
+    if (y + h > t->hmax) h = t->hmax - y;
     glBindFramebuffer(GL_READ_FRAMEBUFFER, t->fbo);
     glPixelStorei(GL_PACK_ALIGNMENT, 4);
     for (u32 c0 = x; c0 < x + w; ) {
@@ -1227,12 +1227,13 @@ void gsgl_sync_z(u32 zbp, u32 zbw, u32 zpsm, u32 x, u32 y, u32 w, u32 h) {
 
 void gsgl_vram_written(u32 psm, u32 bp, u32 bw, u32 x, u32 y, u32 w, u32 h) {
     gsgl_flush();
+    u32 wb0, wb1;
     {   /* Z buffers this write lands in. Same base, width and a Z format: the columns
          * are known. Any other write that overlaps the buffer's blocks (a colour
          * format, or another base or width): the layout differs, so all columns are
          * kept. The buffer's extent is the rows its render target has (hmax), in
          * 64x32-pixel pages of 32 blocks, not the whole allocated height. */
-        u32 wb0, wb1; gs_rect_blocks(psm, bp, bw, x, y, w, h, &wb0, &wb1);
+        gs_rect_blocks(psm, bp, bw, x, y, w, h, &wb0, &wb1);
         for (int i = 0; i < 16; i++) {
             if (!zt[i].used) continue;
             if (is_z_psm(psm) && zt[i].zbp == bp && zt[i].w == bw * 64) {
@@ -1245,7 +1246,7 @@ void gsgl_vram_written(u32 psm, u32 bp, u32 bw, u32 x, u32 y, u32 w, u32 h) {
             if (zblocks && wb0 < zt[i].zbp + zblocks && wb1 >= zt[i].zbp) memset(zt[i].local, 1, sizeof zt[i].local);
         }
     }
-    u32 b0, b1; gs_rect_blocks(psm, bp, bw, x, y, w, h, &b0, &b1);
+    u32 b0 = wb0, b1 = wb1;
     bump_blocks(b0, b1);
     for (int i = 0; i < NT; i++) {
         target *t = &tg[i];

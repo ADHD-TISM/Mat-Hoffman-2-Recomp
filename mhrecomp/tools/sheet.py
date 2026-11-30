@@ -11,7 +11,9 @@ def read_ppm(p):
     # bytes (a dark first pixel turned the whole picture green or purple).
     i = 0
     for _ in range(3):
-        i = d.index(b'\n', i) + 1
+        i = d.find(b'\n', i) + 1
+        if not i:   # cut off inside the header
+            raise ValueError(f'{p}: no complete PPM header in {len(d)} bytes')
     w, h = (int(v) for v in d[:i].split()[1:3])
     px = d[i:i + w * h * 3]
     if len(px) != w * h * 3:   # a screenshot cut off while it was written: say so, do not build a skewed sheet

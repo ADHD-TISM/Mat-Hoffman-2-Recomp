@@ -380,7 +380,8 @@ City, Chicago, Los Angeles, Las Vegas, New Orleans, Portland, Boston, Hawaii,
 Daytona, San Francisco, Austin, Halfpipe (track IDs 0-10 and 14).
 - The ID is written at game +0x48 when the map's input handler (fn 2a6e90)
   calls the folder resolver (fn 1251f0). The handler calls it from 11 places;
-  any of them commits. Any other resolver call closes the picker and logs it.
+  any of them that Session mode can reach commits (one Hawaii path runs only
+  with game mode 0). Any other resolver call closes the picker and logs it.
 - WARNING: IDs 8, 9, 10 and 14 are past the game's eight Session slots. The
   game's tables for results, fame and unlock flags hold 8 entries. Do not save
   to the memory card after riding one of these levels.
@@ -416,3 +417,14 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
 - Not proven: that this window caused that freeze. If a level stops again with
   the main thread on sema 8, look at the IOP side (a PS2SOUND handler that
   does not return).
+
+## Checks in a real window (2026-11-30)
+- MH2_UNLOCK picker, real time, window captures: the panel draws over the
+  Session map, the highlight follows `right` x 9, X loads San Francisco, the
+  panel is gone on the loading screen.
+- Real time, no audio, 8,000 frames, slow frames (over 17 ms) inside the ride:
+  San Francisco 2, Hawaii 0. Whole run: Austin 2, Halfpipe 1. Slow frames in
+  boot, movies and menus vary with host load (37 to 448 between two runs).
+- Still open in gs_gl.c, both conservative and not met by this game: a Z buffer
+  whose render target was evicted is not downloaded before a transfer reads it;
+  the Z extent for 16-bit Z formats is over-estimated (ztarget has no format).
