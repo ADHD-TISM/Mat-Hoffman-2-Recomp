@@ -213,7 +213,8 @@ static void local_to_local(void) {
     u32 ssx = F(p, 0, 11), ssy = F(p, 16, 11), dsx = F(p, 32, 11), dsy = F(p, 48, 11);
     u32 w = F(r, 0, 12), h = F(r, 32, 12);
     u32 b0, b1; gs_rect_blocks(spsm, sbp, sbw, ssx, ssy, w, h, &b0, &b1);
-    gsgl_sync_vram(b0, b1);
+    gsgl_sync_vram_exact(b0, b1);
+    gsgl_sync_z(sbp, sbw, spsm, ssx, ssy, w, h);
     gs_rect_blocks(dpsm, dbp, dbw, dsx, dsy, w, h, &b0, &b1);
     gsgl_sync_vram(b0, b1);
     u32 *tmp = malloc((size_t)w * h * 4 + 4);
@@ -221,10 +222,54 @@ static void local_to_local(void) {
     for (u32 y = 0; y < h; y++) gs_write_row(dpsm, dbp, dbw, dsx, (dsy + y) & 2047, w, tmp + y * w);
     free(tmp);
     gsgl_vram_written(dpsm, dbp, dbw, dsx, dsy, w, h);
-    if (g_log_gs) LOG("gs: local->local %ux%u %x(%x) -> %x(%x)\n", w, h, sbp, spsm, dbp, dpsm);
+    if (g_log_gs) LOG("gs: local->local %ux%u %x/%u(%x) at %u,%u -> %x/%u(%x) at %u,%u\n", w, h, sbp, sbw, spsm, ssx, ssy, dbp, dbw, dpsm, dsx, dsy);
 }
 
 static u64 fu_l2h_count;   /* local->host transfers, for the GS_FEATURES report */
+
+/* Local -> host (TRXDIR 1): the EE reads a rectangle of GS memory back through
+ * the VIF1 FIFO (DMA channel 1 towards memory, hw.c). The pixels are packed
+ * here, on the graphics thread, when TRXDIR is written; gs_readback hands them
+ * out after a gst_sync. Mat Hoffman 2's Boston draws display-list data with the
+ * GS, copies it into Z-buffer memory and reads it back every second frame. */
+static u8 *l2h_buf; static u32 l2h_len, l2h_pos, l2h_cap;
+static void local_to_host(void) {
+    u64 b = R[BITBLTBUF], p = R[TRXPOS], r = R[TRXREG];
+    u32 sbp = F(b, 0, 14), sbw = F(b, 16, 6), spsm = F(b, 24, 6);
+    u32 ssx = F(p, 0, 11), ssy = F(p, 16, 11), w = F(r, 0, 12), h = F(r, 32, 12);
+    u32 bytes;
+    switch (spsm) {
+    case PSMCT32: case PSMZ32: bytes = 4; break;
+    case PSMCT24: case PSMZ24: bytes = 3; break;
+    case PSMCT16: case PSMCT16S: case PSMZ16: case PSMZ16S: bytes = 2; break;
+    case PSMT8: case PSMT8H: bytes = 1; break;
+    default: { static int once; if (!once++) LOG("gs: local->host of format %x is not supported\n", spsm); } l2h_len = l2h_pos = 0; return;
+    }
+    u32 need = w * h * bytes + 16;
+    if (need > l2h_cap) { u8 *nb = realloc(l2h_buf, need); if (!nb) { l2h_len = l2h_pos = 0; return; } l2h_buf = nb; l2h_cap = need; }
+    if (w && h) { u32 b0, b1; gs_rect_blocks(spsm, sbp, sbw, ssx, ssy, w, h, &b0, &b1); gsgl_sync_vram_exact(b0, b1); gsgl_sync_z(sbp, sbw, spsm, ssx, ssy, w, h); }
+    u32 *row = malloc((size_t)w * 4 + 4); u8 *o = l2h_buf;
+    if (!row) { l2h_len = l2h_pos = 0; return; }
+    for (u32 y = 0; y < h; y++) {
+        gs_read_row(spsm, sbp, sbw, ssx, (ssy + y) & 2047, w, row);
+        if (bytes == 4) { memcpy(o, row, (size_t)w * 4); o += w * 4; }
+        else for (u32 x = 0; x < w; x++) { memcpy(o, &row[x], bytes); o += bytes; }
+    }
+    free(row);
+    memset(o, 0, 16);
+    l2h_len = (u32)(o - l2h_buf); l2h_pos = 0;
+    if (g_log_gs) LOG("gs: local->host %ux%u at %u,%u bp %x bw %u psm %x (%u bytes)\n", w, h, ssx, ssy, sbp, sbw, spsm, l2h_len);
+}
+/* the next n bytes of the pending read-back (zeros past its end); call after gst_sync */
+void gs_readback(u8 *dst, u32 n) {
+    u32 have = l2h_len - l2h_pos; if (have > n) have = n;
+    if (have) memcpy(dst, l2h_buf + l2h_pos, have);
+    if (have < n) {
+        memset(dst + have, 0, n - have);
+        static int once; if (!once++) LOG("gs: read-back of %u bytes, only %u pending\n", n, have);
+    }
+    l2h_pos += have;
+}
 static void trxdir_write(u32 dir) {
     if (xfer.active) { if (g_log_gs) LOG("gs: transfer restarted with %u,%u left\n", xfer.x, xfer.y); xfer_done(); }
     u64 b = R[BITBLTBUF], p = R[TRXPOS], r = R[TRXREG];
@@ -243,7 +288,7 @@ static void trxdir_write(u32 dir) {
         local_to_local();
     } else if (dir == 1) {
         fu_l2h_count++;
-        static int once; if (!once++) LOG("gs: local->host transfer (not supported)\n");
+        local_to_host();
     }
 }
 

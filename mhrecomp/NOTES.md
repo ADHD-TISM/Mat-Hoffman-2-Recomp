@@ -248,6 +248,35 @@ GS_SHOT file numbers run ahead of the script's frame numbers.
   A watch build: `touch runtime/ee.h; OPT="-O2 -DEE_WATCH" sh build.sh`, then
   EE_WATCH=addr:len logs every store with the frame and ra.
 
+## Boston: GS read-back (2026-11-29, later)
+Cause of the Boston fault: the water uses the GS as a calculator.
+- Every second frame the game draws into an off-screen target (FBP 2300, FBW
+  6, Z at 2c00, inside the main Z buffer's memory): 13 perspective quads
+  blend wave textures into R, G, B over x 0-57, y horizon-333, and write Z =
+  q * 2^23 (reciprocal distance). 1-pixel columns at x 120-130 hold constant
+  colours that are VIF codes (6e28c04e, 6c05c076, 17000000, 10000000).
+- Local->local transfers build rows of 72 pixels in the Z buffer memory:
+  code, 20 px colour, 20 px colour (x 60+), code, 20 px of Z, codes.
+- Three local->host transfers (72x336, PSMZ32) read them into a buffer of
+  6012 x 3 qwords (slots of 334 rows, each read is 336), which the next frames
+  send down VIF1 as a ref: each row is UNPACK V4-8 x40, UNPACK V4-32 x5, MSCNT.
+What was missing, now added:
+- gs.c local_to_host + gs_readback, hw.c: DMA channel 1 towards memory
+  (normal mode, DIR 0) delivers the pending read-back.
+- gs_gl.c gsgl_sync_z: GPU depth -> local memory for a Z-format transfer
+  source (per column: columns last written by a transfer are kept).
+- gs_gl.c gsgl_sync_vram_exact: transfer sources are read at the GS sample
+  point (top-left sub-pixel at scale > 1), not through the nearest blit.
+Result: sky, level and HUD are correct; no junk reaches VIF1 (CL/WL stay
+4/4). STILL WRONG: the water surface draws as long diagonal sheets. Checked:
+codes exact, Z linear and exact (857 at half a row below the edge), horizon
+row uncovered. Not explained: the second colour block (source x 60-117) is
+only cleared (80000000) in strips 0 and 1; nothing in the frame draws there.
+Next: find what should fill x 60-117 (a second quad set with another
+XYOFFSET / context?), and read the VU1 program that eats the rows (data at
+0x4e and 0x76 + TOPS). Boston's extra VU1 programs must be recorded again.
+The lens-flare style 16x16 Z probes (main Z buffer) now get real depth.
+
 ## Debug aids added
 - `ee_backtrace()` (cdvd.c): return addresses found on the guest stack.
 - `recomp_ee.py --bbtrace ADDR`: logs every block of one function

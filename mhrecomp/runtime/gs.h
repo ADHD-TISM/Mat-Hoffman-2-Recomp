@@ -66,6 +66,8 @@ void gsgl_flush(void);
 void gsgl_vram_written(u32 psm, u32 bp, u32 bw, u32 x, u32 y, u32 w, u32 h);
 /* something is about to read local memory blocks [b0, b1]: bring GPU drawing back */
 void gsgl_sync_vram(u32 b0, u32 b1);
+void gsgl_sync_vram_exact(u32 b0, u32 b1);
+void gsgl_sync_z(u32 zbp, u32 zbw, u32 zpsm, u32 x, u32 y, u32 w, u32 h);
 /* show fbp/fbw/psm rectangle (dbx, dby, w, h); fbw == 0 shows black */
 void gsgl_present_rect(u32 fbp, u32 fbw, u32 psm, u32 dbx, u32 dby, u32 w, u32 h);
 /* gs.c, for the back end */

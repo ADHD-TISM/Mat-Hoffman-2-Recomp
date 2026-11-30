@@ -383,7 +383,9 @@ typedef struct {
     GLuint ztex; u32 zbp;    /* depth attached now */
 } target;
 static target tg[NT];
-typedef struct { int used; u32 zbp, w; GLuint tex; } ztarget;
+/* local[x]: column x of this Z buffer was last written in local memory (a GS
+ * transfer), not by a draw: gsgl_sync_z must not replace it with GPU depth */
+typedef struct { int used; u32 zbp, w; GLuint tex; u8 local[2048]; } ztarget;
 static ztarget zt[16];
 
 static int compat(u32 a, u32 b) {
@@ -463,7 +465,22 @@ static void target_upload(target *t, u32 x0, u32 y0, u32 w, u32 h) {
 }
 
 /* read target rows [y0, y0+h) at 1x into rgba (w = t->w) */
+static int exact_dl;   /* gsgl_sync_vram_exact: take the sub-pixel at the GS sample point */
 static void target_read(target *t, u32 x0, u32 y0, u32 w, u32 h, u32 *out) {
+    if (S > 1 && exact_dl) {
+        /* The GS samples a pixel at its integer coordinate, which is the centre of
+         * the top-left sub-pixel here. The blit below takes a middle sub-pixel
+         * instead: fine for pictures, wrong at primitive edges for data. */
+        u32 *full = malloc((size_t)w * S * h * S * 4);
+        if (full) {
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, t->fbo);
+            glPixelStorei(GL_PACK_ALIGNMENT, 4);
+            glReadPixels((GLint)(x0 * S), (GLint)(y0 * S), (GLsizei)(w * S), (GLsizei)(h * S), GL_RGBA, GL_UNSIGNED_BYTE, full);
+            for (u32 y = 0; y < h; y++) for (u32 x = 0; x < w; x++) out[(size_t)y * w + x] = full[(size_t)y * S * w * S + x * S];
+            free(full);
+            return;
+        }
+    }
     if (S == 1) {
         glBindFramebuffer(GL_READ_FRAMEBUFFER, t->fbo);
     } else {
@@ -582,7 +599,7 @@ static GLuint depth_for(target *t, u32 zbp) {
     int k = 0;
     for (int i = 0; i < 16; i++) if (!zt[i].used) { k = i; break; }
     if (zt[k].used) glDeleteTextures(1, &zt[k].tex);
-    zt[k].used = 1; zt[k].zbp = zbp; zt[k].w = t->w;
+    zt[k].used = 1; zt[k].zbp = zbp; zt[k].w = t->w; memset(zt[k].local, 0, sizeof zt[k].local);
     zt[k].tex = new_tex(t->w * S, TH * S, GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_FLOAT);
     /* clear it */
     glBindFramebuffer(GL_FRAMEBUFFER, t->fbo);
@@ -943,6 +960,11 @@ void gsgl_flush(void) {
         glEnable(GL_DEPTH_TEST);
         glDepthFunc(zfunc(st.ztst));
         glDepthMask(!st.zmsk);
+        if (!st.zmsk)   /* this draw writes depth: the GPU copy is the newer one in the scissor columns */
+            for (int i = 0; i < 16; i++) if (zt[i].used && zt[i].tex == z) {
+                u32 x1 = st.scx1 < 2047 ? st.scx1 : 2047;
+                if (st.scx0 <= x1) memset(zt[i].local + st.scx0, 0, x1 - st.scx0 + 1);
+            }
     } else glDisable(GL_DEPTH_TEST);
 
     glEnable(GL_SCISSOR_TEST);
@@ -1060,6 +1082,11 @@ void gsgl_sync_vram(u32 b0, u32 b1) {
         }
 }
 
+/* The same for a rectangle a GS transfer reads (local->local, local->host): the
+ * EE may use those pixels as data (Mat Hoffman 2, Boston), so they are taken at
+ * the GS sample points. Rows written back earlier in the frame are not redone. */
+void gsgl_sync_vram_exact(u32 b0, u32 b1) { exact_dl = 1; gsgl_sync_vram(b0, b1); exact_dl = 0; }
+
 /* Texture decode from memory a target covers. Exact would be a write-back
  * every time the target was drawn to since. Woodward Camp textures meshes
  * from TBP 0 (inside frame buffer 0) while drawing into that same buffer, ~20
@@ -1153,8 +1180,52 @@ static void sync_for_texture(u32 b0, u32 b1) {
     }
 }
 
+static int is_z_psm(u32 p) { return p == PSMZ32 || p == PSMZ24 || p == PSMZ16 || p == PSMZ16S; }
+/* GPU depth -> local memory for a rectangle of a Z buffer the EE is about to
+ * read with a GS transfer (local->local or local->host). Depth lives only on the
+ * GPU otherwise. Mat Hoffman 2's Boston water reads rasterised Z values back as
+ * vertex data. Only the Z buffer attached to a render target of the same width
+ * is known here; columns last written by a transfer are left alone. */
+void gsgl_sync_z(u32 zbp, u32 zbw, u32 zpsm, u32 x, u32 y, u32 w, u32 h) {
+    if (!is_z_psm(zpsm) || !w || !h) return;
+    gsgl_flush();
+    target *t = 0; ztarget *z = 0;
+    for (int i = 0; i < NT && !t; i++) if (tg[i].used && tg[i].ztex && tg[i].zbp == zbp && tg[i].w == zbw * 64) t = &tg[i];
+    if (!t) return;
+    for (int i = 0; i < 16; i++) if (zt[i].used && zt[i].tex == t->ztex) z = &zt[i];
+    if (!z || y >= TH) return;
+    if (x + w > t->w) w = x < t->w ? t->w - x : 0;
+    if (y + h > TH) h = TH - y;
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, t->fbo);
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    for (u32 c0 = x; c0 < x + w; ) {
+        if (z->local[c0]) { c0++; continue; }
+        u32 c1 = c0; while (c1 < x + w && !z->local[c1]) c1++;
+        u32 n = c1 - c0;
+        float *d = malloc((size_t)n * S * h * S * sizeof(float)); u32 *row = malloc((size_t)n * 4);
+        if (d && row) {
+            glReadPixels((GLint)(c0 * S), (GLint)(y * S), (GLsizei)(n * S), (GLsizei)(h * S), GL_DEPTH_COMPONENT, GL_FLOAT, d);
+            for (u32 yy = 0; yy < h; yy++) {
+                const float *src = d + (size_t)yy * S * n * S;
+                for (u32 xx = 0; xx < n; xx++) {
+                    double v = (double)src[xx * S] * 4294967296.0;
+                    u32 q = v <= 0 ? 0 : v >= 4294967295.0 ? 0xffffffffu : (u32)(v + 0.5);
+                    row[xx] = q;   /* vertex Z is Z / 2^32 for every Z format (gs.c) */
+                }
+                gs_write_row(zpsm, zbp, zbw, c0, y + yy, n, row);
+            }
+            u32 b0, b1; gs_rect_blocks(zpsm, zbp, zbw, c0, y, n, h, &b0, &b1); bump_blocks(b0, b1);
+        }
+        free(d); free(row);
+        c0 = c1;
+    }
+}
+
 void gsgl_vram_written(u32 psm, u32 bp, u32 bw, u32 x, u32 y, u32 w, u32 h) {
     gsgl_flush();
+    if (is_z_psm(psm))
+        for (int i = 0; i < 16; i++) if (zt[i].used && zt[i].zbp == bp && zt[i].w == bw * 64 && x < 2048)
+            memset(zt[i].local + x, 1, x + w > 2048 ? 2048 - x : w);
     u32 b0, b1; gs_rect_blocks(psm, bp, bw, x, y, w, h, &b0, &b1);
     bump_blocks(b0, b1);
     for (int i = 0; i < NT; i++) {

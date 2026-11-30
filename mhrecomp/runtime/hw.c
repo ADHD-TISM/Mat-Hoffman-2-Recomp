@@ -158,6 +158,18 @@ static void dma_run(int ch) {
         dmac_raise(ch);
         return;
     }
+    if (ch == 1 && !(r[0] & 1) && ((r[0] >> 2) & 3) == 0) {
+        /* VIF1 towards memory, normal mode: the FIFO is reversed and carries a GS
+         * local->host transfer (gs.c). Done at once. */
+        void gs_readback(u8 *dst, u32 n);
+        u32 q = r[2] & 0xffff;
+        gst_sync(); { extern int g_log_gs; if (g_log_gs) LOG("dma1: read-back of %u qw to %08x\n", q, r[1]); }
+        for (u32 k = 0; k < q; k++) gs_readback(dma_ptr(r[1] + k * 16, r[1] >> 31), 16);
+        r[1] += q * 16; r[2] = 0;
+        r[0] &= ~0x100u;
+        dmac_raise(ch);
+        return;
+    }
     if (((r[0] >> 2) & 3) == 1) { r[2] = 0; dma_tag_end[ch] = 0; }   /* chain: start at TADR */
     dma_continue(ch);
 }
