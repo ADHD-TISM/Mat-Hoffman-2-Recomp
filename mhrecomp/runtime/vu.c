@@ -4,10 +4,10 @@
  * starts it. Each 64-bit pair runs upper and lower together: the upper
  * result is computed first and committed after the lower op, so neither sees
  * the other's write and the upper wins if both write one register. Branches
- * have one delay slot, the E bit one more pair. FMAC hazards stall on
- * hardware, so results are visible at once here; Q and P do not stall, so
- * DIV/SQRT/RSQRT and the EFU ops land after their latency (in pairs) unless
- * WAITQ/WAITP. MAC/status/clip flags have no delay. XGKICK sends the GIF
+ * have one delay slot, the E bit one more pair. FMAC values are available
+ * immediately here. Q and P reads have no interlock. FDIV and EFU issue
+ * and WAITQ/WAITP advance both scalar pipelines through their stalls.
+ * Clip flags have a four-pair delay. XGKICK sends the GIF
  * packet at once on path 1. VU0 uses the EE's COP2 registers. */
 #include "vu_core.h"
 
@@ -228,14 +228,14 @@ static void vu_interp_state(vu_t *v, u32 pc, int n, int end_after, int branch_pe
         memcpy(&lo, v->code + pc, 4); memcpy(&hi, v->code + pc + 4, 4);
         v->pairs++;
         upres up;
+        vu_scalar_interlock(v, lo, hi);
         upper(v, hi, &up, 0);
         u32 target = 0; int br = 0;
         if (hi & 0x80000000u) { IP(v)->u = lo; }               /* I bit: lower word is the I constant */
         else br = lower(v, lo, pc, &target, n);
         upper_commit(v, &up); clip_tick(v);
         VIP(v)[0] = 0;
-        if (v->q_wait && --v->q_wait == 0) QP(v)->u = v->q_pend;
-        if (v->p_wait && --v->p_wait == 0) v->p = v->p_pend;
+        vu_scalar_tick(v, 1);
         u32 next = pc + 8;
         if (branch_pending) { next = branch_to; branch_pending = 0; }
         if (br) { branch_to = target; branch_pending = 1; }

@@ -302,6 +302,21 @@ The lens-flare style 16x16 Z probes (main Z buffer) now get real depth.
 - Scripted Chicago runs of one build now differ in 2 of 11 screenshots (rider
   pose a frame apart). Not investigated; they were 11 of 11 before 02d0829.
 
+## Boston water fixed: FDIV / EFU stalls (2026-11-29, Codex diagnosis)
+The VU interpreter counted instruction pairs and did not model the stall a
+new FDIV or EFU operation, or WAITQ/WAITP, causes while one is running. In
+the water program (69b08200757e5fa6) the second ELENG at 0x0568 replaced the
+pending P of the one at 0x0528, MFP at 0x0578 read a stale P and DIV at
+0x0588 used it; the missing stall at WAITP (0x05d8) also left the pending DIV
+behind schedule. vu_core.h now has vu_scalar_interlock (a DIV/SQRT/RSQRT
+start advances both pipelines by the Q time left, an EFU start by the P time
+left minus one) and vu_scalar_tick, called from VU_PAIR_G, VU_PAIR_PLAIN and
+vu_interp_state; efu() keeps a P that is one cycle from done.
+Checked: Boston water is flat with reflections and the sky is clear in 6
+screenshots (frames 5000-7500); Chicago with VU_CHECK=1: 16971744 recompiled
+runs checked, 0 mismatches, picture correct. Not checked against a console.
+Still open for Boston: its 11 VU1 programs are interpreted (slow).
+
 ## Debug aids added
 - `ee_backtrace()` (cdvd.c): return addresses found on the guest stack.
 - `recomp_ee.py --bbtrace ADDR`: logs every block of one function

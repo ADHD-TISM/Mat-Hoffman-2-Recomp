@@ -248,8 +248,37 @@ void vu_xgkick(vu_t *v, u32 addr);
 #define xgkick vu_xgkick
 
 
+/* FDIV and EFU interlocks stall both halves of the pair. EFU can
+ * accept the next operation one cycle before the old result is visible. */
+AI void vu_scalar_tick(vu_t *v, int cycles) {
+    if (v->q_wait && (v->q_wait -= cycles) <= 0) {
+        QP(v)->u = v->q_pend;
+        v->q_wait = 0;
+    }
+    if (v->p_wait && (v->p_wait -= cycles) <= 0) {
+        v->p = v->p_pend;
+        v->p_wait = 0;
+    }
+}
+
+AI void vu_scalar_interlock(vu_t *v, u32 lo, u32 hi) {
+    if ((hi & 0x80000000u) || (lo >> 25) != 0x40 || (lo & 0x3c) != 0x3c)
+        return;
+    unsigned op = ((lo >> 4) & 0x7c) | (lo & 3);
+    int cycles = 0;
+    if (op >= 0x38 && op <= 0x3b)
+        cycles = v->q_wait;
+    else if ((op >= 0x70 && op <= 0x76) || (op >= 0x78 && op <= 0x7e))
+        cycles = v->p_wait - 1;
+    if (cycles > 0)
+        vu_scalar_tick(v, cycles);
+}
 /* ---- EFU ------------------------------------------------------------------------- */
-AI void efu(vu_t *v, float r, int lat) { v->p_pend = ((fr){ .f = fx(r) }).u; v->p_wait = lat; }
+AI void efu(vu_t *v, float r, int lat) {
+    if (v->p_wait == 1) v->p = v->p_pend;
+    v->p_pend = ((fr){ .f = fx(r) }).u;
+    v->p_wait = lat;
+}
 
 /* ---- lower ------------------------------------------------------------------------ */
 static inline s32 imm11(u32 w) { s32 x = w & 0x7ff; return x & 0x400 ? x - 0x800 : x; }
@@ -377,12 +406,12 @@ AI int lower(vu_t *v, u32 w, u32 pc, u32 *target, int vu) {
 #define VU_PAIR_JRG(P, LO, HI, FL, CL, OK) VU_PAIR_G(P, LO, HI, FL, CL, OK)
 #define VU_PAIR_G(P, LO, HI, FL, CL, OK) do {                                        \
         upres up_; u32 tg_ = 0; int br_ = 0;                                         \
+        vu_scalar_interlock(v, (LO), (HI));                                         \
         upper(v, (HI), &up_, (CL));                                                  \
         if ((HI) & 0x80000000u) IP(v)->u = (LO);                                      \
         else br_ = lower(v, (LO), (P), &tg_, 1);                                     \
         upper_commit_fl(v, &up_, (FL)); clip_tick(v);                                \
-        if (v->q_wait && --v->q_wait == 0) QP(v)->u = v->q_pend;                      \
-        if (v->p_wait && --v->p_wait == 0) v->p = v->p_pend;                         \
+        vu_scalar_tick(v, 1);                                                       \
         next = (P) + 8;                                                              \
         int jr_ = bp;                                                                \
         if (bp) { next = bt; bp = 0; }                                               \
@@ -401,12 +430,12 @@ AI int lower(vu_t *v, u32 w, u32 pc, u32 *target, int vu) {
  * work and the Q/P countdowns remain; it falls through to the next pair */
 #define VU_PAIR_PLAIN(P, LO, HI, FL, CL) do {                                        \
         upres up_; u32 tg_ = 0;                                                      \
+        vu_scalar_interlock(v, (LO), (HI));                                         \
         upper(v, (HI), &up_, (CL));                                                  \
         if ((HI) & 0x80000000u) IP(v)->u = (LO);                                      \
         else (void)lower(v, (LO), (P), &tg_, 1);                                     \
         upper_commit_fl(v, &up_, (FL)); clip_tick(v);                                \
-        if (v->q_wait && --v->q_wait == 0) QP(v)->u = v->q_pend;                      \
-        if (v->p_wait && --v->p_wait == 0) v->p = v->p_pend;                         \
+        vu_scalar_tick(v, 1);                                                       \
     } while (0)
 /* A recompiled chunk works on a local copy of VU1's pipeline state (Q/P
  * countdowns, status, MAC, P): clang keeps it in registers across the pairs,
