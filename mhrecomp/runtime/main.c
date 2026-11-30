@@ -155,7 +155,7 @@ static u32 test_level_page;
 static int test_level_index;
 
 int test_level_count(void) { return TEST_TRACK_COUNT; }
-const char *test_level_name(int index) { return test_tracks[index].name; }
+const char *test_level_name(int index) { return (unsigned)index < TEST_TRACK_COUNT ? test_tracks[index].name : ""; }
 void menu_show_test_levels(int index);
 
 static int guest_ram_object(u32 addr, u32 size) {
@@ -210,23 +210,22 @@ static int test_level_input(u32 page) {
 }
 
 static void select_test_level(u32 game) {
-    /* Session map confirmation calls the game's folder resolver here after
-     * choosing a city ID. Commit the picker ID before it derives any paths. */
-    static const u32 confirm_returns[] = {
-        0x002a72fc, 0x002a760c, 0x002a7838, 0x002a7b04, 0x002a7d30,
-        0x002a7f50, 0x002a817c, 0x002a8460,
-    };
-    if (!test_level_page || GW(17) != test_level_page ||
-        !game || game != session_game() || mr32(game + 0x48) >= 8)
-        return;
-    for (u32 i = 0; i < sizeof(confirm_returns) / sizeof(confirm_returns[0]); i++) {
-        if (GW(31) != confirm_returns[i]) continue;
+    /* Session map confirmation: the page's input handler (fn 0x2a6e90, ends
+     * before 0x2a9bc0) writes a city ID and calls the game's folder resolver
+     * here, from 11 places (two paths for some cities). Commit the picker ID
+     * before the resolver derives any paths. Any resolver call while the picker
+     * is up closes it, so a path this does not handle cannot leave it drawn
+     * over the ride. */
+    if (!test_level_page) return;
+    u32 ra = GW(31);
+    if (ra >= 0x002a6e90u && ra < 0x002a9bc0u && GW(17) == test_level_page &&
+        game && game == session_game() && mr32(game + 0x48) < 8) {
         mw32(game + 0x48, test_tracks[test_level_index].id);
         LOG("test level: %s (ID %u)\n", test_tracks[test_level_index].name,
             (unsigned)test_tracks[test_level_index].id);
-        close_test_levels();
-        return;
-    }
+    } else
+        LOG("test level: picker closed, call from %08x not handled\n", ra);
+    close_test_levels();
 }
 
 int ee_hook(u32 a) {

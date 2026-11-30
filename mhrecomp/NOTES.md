@@ -372,3 +372,22 @@ of GS_SHOT with GS_SHOT_WINDOW (window capture), not of the game.
 6. Known game names: 1dd4b0 fopen, 1dd6a0 fread, 1dd380 file table entry,
    1dd540 CD read, 36b940 snprintf, 36a950 printf core, 3a0d00 strlen,
    22ff60 end of frame / swap, 230870 display registers, 20f370 pad poll.
+
+## MH2_UNLOCK level picker (2026-11-30, testing only)
+`MH2_UNLOCK=1` draws a picker over the Session map (main.c ee_hook, menu.c).
+Left/right step 1, up/down step 2, X rides, Triangle closes it. Order: Oklahoma
+City, Chicago, Los Angeles, Las Vegas, New Orleans, Portland, Boston, Hawaii,
+Daytona, San Francisco, Austin, Halfpipe (track IDs 0-10 and 14).
+- The ID is written at game +0x48 when the map's input handler (fn 2a6e90)
+  calls the folder resolver (fn 1251f0). The handler calls it from 11 places;
+  any of them commits. Any other resolver call closes the picker and logs it.
+- WARNING: IDs 8, 9, 10 and 14 are past the game's eight Session slots. The
+  game's tables for results, fame and unlock flags hold 8 entries. Do not save
+  to the memory card after riding one of these levels.
+- Scripted route: finish the picker presses before the first X. An X at frame
+  4100 with presses 70 frames apart from 3600 commits after 8 presses; this
+  made four "positions" load the same level in the first survey.
+- Checked with `right` x 7..11, 7,500 frames each: Hawaii, Daytona, San
+  Francisco, Austin, Halfpipe all load. Hawaii still interprets VU1 programs
+  b51386a70f4fa2d3 and 2d90aa82b9c0ad74, Halfpipe a94b7a9c8bde66a5 and
+  2b8f7d8368d618c3 (not recorded yet).
