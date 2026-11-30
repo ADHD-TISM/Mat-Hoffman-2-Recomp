@@ -169,6 +169,36 @@ Real time Chicago: 37 slow frames, 13 underruns (before 45 / 10).
 - Tested: 2-player split screen with a second pad (PAD2_SCRIPT) rides
   Oklahoma City; Horse with one pad still works.
 
+## Scan of 2026-11-29, second pass (sound, log)
+- vu.c logged "VU1 code ... runs recompiled" at every program change, about 8
+  lines a frame (24556 lines in one play log). Each program is now reported
+  once. A 12000-frame Chicago run logs 186 lines, was about 95000.
+- Static check: every MMI and VU0 macro opcode in gen/*.c has a case in mmi.c
+  / vu0.c (the 45976 "PADDUB" hits are data decoded as code).
+- Sound, measured on the Chicago route (--log-spu 2, SPU_WAV):
+  - PS2SOUND.IRX: menu music is three looping voices (GLOBAL/AUDIO/GROOVE_L,
+    GUITAR_L, SYNTH_L .VAG, 22 kHz); level music is ADPCM streamed into two
+    stereo voice pairs (halves at 15020/18020/1b020/1e020, refilled through
+    sceSdVoiceTrans); block transfer is used for movie sound only.
+  - The EE sends sound commands in batches of 17680 bytes to servers 12346
+    (fn 32) and 23456 (fn 33) in turn; 34567 loads samples (fn 5/15/16) and
+    runs streams (26/27/28 start, 31 poll, 30 stop).
+  - Registers used: VOLL/VOLR (never sweep mode), PITCH, ADSR1, SSA, KON,
+    KOFF, VMIXE. Not used: ADSR2, PMON, NON, LSA, IRQA. So noise, pitch
+    modulation and volume sweeps are not needed.
+  - Reverb: sceSdSetEffectAttr asks for mode 7 (echo) depth 32767, then the
+    game sets EVOLL/EVOLR to 0 and never changes them, so the effect return
+    is silent on a console too. iop.c now logs every effect-attribute call.
+  - The game writes ADSR1 with entry 0x300 | voice (no shift, no core bit), so
+    it lands on another voice. That is the game's own behaviour.
+  - 85 key-ons, 0 underruns; 1145 clipped samples in one 5 s window at the
+    level start, none elsewhere.
+- exec_request's log line (--log-sys 1) carries the frame number.
+- Removed the dead ZAUDIO_HLE switch (old game).
+- PAD_SCRIPT holds the buttons of an entry until the next entry. A route
+  needs a release entry after each press ("1700:start,1710:,..."); without
+  it the game sits at the title screen and every later measurement is wrong.
+
 ## Debug aids added
 - `ee_backtrace()` (cdvd.c): return addresses found on the guest stack.
 - `recomp_ee.py --bbtrace ADDR`: logs every block of one function

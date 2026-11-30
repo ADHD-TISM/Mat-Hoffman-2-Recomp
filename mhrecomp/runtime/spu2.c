@@ -274,7 +274,7 @@ void spu2_reset(void) {
     memset(core, 0, sizeof core);
     for (int c = 0; c < 2; c++) {
         for (int n = 0; n < 24; n++) core[c].v[n].phase = ENV_OFF;
-        /* sceSdInit leaves every voice in the dry mix; ZAUDIO never writes VMIX */
+        /* sceSdInit leaves every voice in the dry mix */
         core[c].vmixl = core[c].vmixr = 0xffffff;
     }
 }

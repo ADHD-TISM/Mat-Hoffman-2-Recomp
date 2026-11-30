@@ -1,7 +1,8 @@
 /* IOP side of the SIF, high-level emulated: the game's own EE libsif code
  * runs unchanged and talks the SIF command / RPC packet protocol to this file
- * instead of a real IOP. RPC servers (loadfile, heap, the game's ZCDDVD /
- * ZAUDIO modules, pad, memory card...) are answered here. */
+ * instead of a real IOP. RPC servers (loadfile, heap, CD/DVD, pad, memory
+ * card...) are answered here; the game's own PS2SOUND servers run as recompiled
+ * IOP code (iop.c). */
 #include "rt.h"
 #include "iop.h"
 #include <stdlib.h>

@@ -288,8 +288,6 @@ static int cd_read(u32 lsn, u32 count, u32 dst) {
 }
 
 /* ---- SIF RPC bridge --------------------------------------------------------- */
-/* ZAUDIO_HLE=1: leave ZAUDIO to the old RPC stub in sif.c (debugging) */
-static int zaudio_hle(void) { static int v = -1; if (v < 0) v = getenv("ZAUDIO_HLE") != 0; return v; }
 int iop_is_lle_sid(u32 sid) { return sid < 0x80000000u; }   /* the game's own servers (PS2SOUND.IRX) run as recompiled code */
 
 /* Each IOP RPC client gets its own packet buffer (pkt_addr), as in libsif:
@@ -324,8 +322,8 @@ void iop_rpc_end(u32 client, u32 cid, u32 server, u32 buff) {
 }
 
 /* Each server thread loops on its own queue (qd): it takes only requests for
- * servers registered on that queue, oldest first. With one shared queue,
- * ZAUDIO's thread ran ZCDDVD's handler with ZAUDIO's gp. */
+ * servers registered on that queue, oldest first. With one shared queue a
+ * module's thread can run another module's handler with the wrong gp. */
 static int take_request(u32 qd, irequest *out) {
     for (int k = rq_head; k != rq_tail; k++) {
         irequest *r = &rq[k & 63];
@@ -346,7 +344,7 @@ static void exec_request(const irequest *rp) {
     iserver *s = 0;
     for (int i = 0; i < nsrv; i++) if (srv[i].sid == r.sid) s = &srv[i];
     if (!s) return;
-    if (g_log_sys) LOG("iop: rpc sid=%x fn=%u size=%u : %08x %08x %08x %08x\n", r.sid, r.fn, r.size,
+    if (g_log_sys) LOG("iop: rpc sid=%x fn=%u size=%u frame %llu : %08x %08x %08x %08x\n", r.sid, r.fn, r.size, (unsigned long long)g_frame,
                        ir32(s->buf), ir32(s->buf + 4), ir32(s->buf + 8), ir32(s->buf + 12));
     u32 sp = IR[29], ra = IR[31];
     A0 = r.fn; A1 = s->buf; A2 = r.size;
@@ -560,7 +558,12 @@ void iop_import(const char *lib, int idx) {
                  trans_h[A0 & 1].pending = 1; ee_set_event(ee.cycles + 20000); return;
         case 21: IR[2] = 0; return;                                               /* sceSdSetTransCallback */
         case 22: IR[2] = 0; return;                                               /* sceSdSetIRQCallback */
-        case 23: case 24: case 25: IR[2] = 0; return;                             /* effect attributes, work area: no reverb */
+        case 23:   /* sceSdSetEffectAttr(core, {core, mode, depth_L, depth_R, delay, feedback}): reverb is not
+                    * modelled. Say what the game asked for, so a game that does use it shows up in the log. */
+            LOG("libsd: effect attr core %u: mode %x depth %d/%d delay %u feedback %u (reverb not modelled)\n", A0 & 1,
+                ir32(A1 + 4), (s16)ir32(A1 + 8), (s16)(ir32(A1 + 8) >> 16), ir32(A1 + 12), ir32(A1 + 16));
+            IR[2] = 0; return;
+        case 24: case 25: IR[2] = 0; return;                                      /* get effect attributes, work area */
         case 26: trans_h[A0 & 1].handler = A1; trans_h[A0 & 1].arg = A2; trans_h[A0 & 1].gp = IR[28]; IR[2] = 0; return;   /* sceSdSetTransIntrHandler(ch, func, arg) */
         case 27: IR[2] = 0; return;                                               /* sceSdSetSpu2IntrHandler */
         case 19: IR[2] = 1; return;                                               /* sceSdVoiceTransStatus: done at once */

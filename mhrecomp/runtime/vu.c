@@ -175,8 +175,14 @@ static void vu1_run_compiled(vu_t *v, u32 pc) {
     if (rec_gen != vu1_code_gen || !rec_fn) {
         if (rec_gen != vu1_code_gen) {
             rec_gen = vu1_code_gen; rec_fn = 0;
-            for (int k = 0; vu1_rec_table[k].fn; k++) if (vu1_rec_table[k].hash == vu1_code_hash) rec_fn = vu1_rec_table[k].fn;
-            if (rec_mode) LOG("vu: VU1 code %016llx %s\n", (unsigned long long)vu1_code_hash, rec_fn ? "runs recompiled" : "not recompiled, interpreting");
+            /* The game swaps VU1 programs about 8 times a frame: report each program once. */
+            static u64 told[64]; static int ntold; int k, seen = 0;
+            for (k = 0; vu1_rec_table[k].fn; k++) if (vu1_rec_table[k].hash == vu1_code_hash) rec_fn = vu1_rec_table[k].fn;
+            for (k = 0; k < ntold; k++) if (told[k] == vu1_code_hash) seen = 1;
+            if (rec_mode && !seen && ntold < 64) {
+                told[ntold++] = vu1_code_hash;
+                LOG("vu: VU1 code %016llx %s\n", (unsigned long long)vu1_code_hash, rec_fn ? "runs recompiled" : "not recompiled, interpreting");
+            }
         }
     }
     if (!rec_mode || !rec_fn) { vu_interp(v, pc, 1); return; }
