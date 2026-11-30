@@ -106,7 +106,22 @@ static void change(int i, int dir) {
 static SRWLOCK lock = SRWLOCK_INIT;
 static volatile LONG version = 1;
 static void touched(void) { InterlockedIncrement(&version); }
-int menu_version(void) { return (int)version; }
+/* The EE publishes the selection. Only the presenting thread draws it. */
+static volatile LONG test_level_index = -1;
+extern int test_level_count(void);
+extern const char *test_level_name(int index);
+
+void menu_show_test_levels(int index) {
+    if (InterlockedExchange(&test_level_index, index) != index) touched();
+}
+
+int menu_test_levels_visible(void) {
+    return InterlockedCompareExchange(&test_level_index, 0, 0) >= 0;
+}
+
+int menu_version(void) {
+    return g_menu_visible ? (int)version : -(int)version;
+}
 
 #define MW 720
 #define ROW 44
@@ -146,43 +161,67 @@ void menu_render(u32 *pix) {
     int s = snap.sel; char val[IT_N][48]; memcpy(val, snap.val, sizeof val);
     ReleaseSRWLockShared(&lock);
 
+    int test_level = g_menu_visible ? -1 : InterlockedCompareExchange(&test_level_index, 0, 0);
     RECT all = { 0, 0, w, h };
+    if (test_level >= 0) {
+        int panel_h = 104 + ((test_level_count() + 1) / 2) * ROW + 64;
+        all.top = (h - panel_h) / 2;
+        all.bottom = all.top + panel_h;
+    }
     HBRUSH bg = CreateSolidBrush(RGB(18, 20, 26)), hi = CreateSolidBrush(RGB(40, 92, 170));
     FillRect(mdc, &all, bg);
     SetBkMode(mdc, TRANSPARENT);
     SelectObject(mdc, f_big); SetTextColor(mdc, RGB(255, 255, 255));
-    RECT t = { 32, 24, w - 32, 80 };
-    DrawTextA(mdc, "Paused", -1, &t, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    for (int i = 0; i < IT_N; i++) {
-        int y = 96 + i * ROW;
-        RECT r = { 20, y, w - 20, y + ROW - 4 };
-        if (is_header(i)) {
-            SelectObject(mdc, f_bold); SetTextColor(mdc, RGB(120, 170, 235));
-            RECT hr = { 32, y + 10, w - 32, y + ROW };
-            DrawTextA(mdc, label[i], -1, &hr, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-            continue;
-        }
-        if (i == s) FillRect(mdc, &r, hi);
+    RECT t = { 32, all.top + 24, w - 32, all.top + 80 };
+    if (test_level >= 0) {
+        DrawTextA(mdc, "Session test levels", -1, &t, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         SelectObject(mdc, f_norm);
-        SetTextColor(mdc, i == IT_EXIT ? RGB(255, 140, 130) : RGB(235, 235, 235));
-        RECT lr = { 48, y, w / 2 + 40, y + ROW - 4 };
-        DrawTextA(mdc, label[i], -1, &lr, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        SetTextColor(mdc, RGB(255, 255, 255));
-        RECT vr = { w / 2 - 20, y, w - 48, y + ROW - 4 };
-        if (val[i][0]) {
-            char v[64];
-            if (i != s || i == IT_EXIT) snprintf(v, sizeof v, "%s", val[i]); else snprintf(v, sizeof v, "<  %s  >", val[i]);
-            DrawTextA(mdc, v, -1, &vr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+        for (int i = 0; i < test_level_count(); i++) {
+            int x = 24 + (i % 2) * (w / 2);
+            int y = all.top + 104 + (i / 2) * ROW;
+            RECT r = { x, y, x + w / 2 - 48, y + ROW - 4 };
+            if (i == test_level) FillRect(mdc, &r, hi);
+            r.left += 16;
+            DrawTextA(mdc, test_level_name(i), -1, &r, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         }
+        SelectObject(mdc, f_small);
+        RECT fr = { 32, all.bottom - 56, w - 32, all.bottom - 16 };
+        DrawTextA(mdc, "D-pad: choose    X: ride    Triangle: back", -1, &fr,
+                  DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    } else {
+        DrawTextA(mdc, "Paused", -1, &t, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        for (int i = 0; i < IT_N; i++) {
+            int y = 96 + i * ROW;
+            RECT r = { 20, y, w - 20, y + ROW - 4 };
+            if (is_header(i)) {
+                SelectObject(mdc, f_bold); SetTextColor(mdc, RGB(120, 170, 235));
+                RECT hr = { 32, y + 10, w - 32, y + ROW };
+                DrawTextA(mdc, label[i], -1, &hr, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                continue;
+            }
+            if (i == s) FillRect(mdc, &r, hi);
+            SelectObject(mdc, f_norm);
+            SetTextColor(mdc, i == IT_EXIT ? RGB(255, 140, 130) : RGB(235, 235, 235));
+            RECT lr = { 48, y, w / 2 + 40, y + ROW - 4 };
+            DrawTextA(mdc, label[i], -1, &lr, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            SetTextColor(mdc, RGB(255, 255, 255));
+            RECT vr = { w / 2 - 20, y, w - 48, y + ROW - 4 };
+            if (val[i][0]) {
+                char v[64];
+                if (i != s || i == IT_EXIT) snprintf(v, sizeof v, "%s", val[i]); else snprintf(v, sizeof v, "<  %s  >", val[i]);
+                DrawTextA(mdc, v, -1, &vr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+            }
+        }
+        SelectObject(mdc, f_small); SetTextColor(mdc, RGB(150, 155, 165));
+        RECT fr = { 32, h - 56, w - 32, h - 16 };
+        DrawTextA(mdc, "Up/Down: choose    Left/Right: change    Enter/A: select    Esc/B: resume", -1, &fr,
+                  DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     }
-    SelectObject(mdc, f_small); SetTextColor(mdc, RGB(150, 155, 165));
-    RECT fr = { 32, h - 56, w - 32, h - 16 };
-    DrawTextA(mdc, "Up/Down: choose    Left/Right: change    Enter/A: select    Esc/B: resume", -1, &fr,
-              DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     DeleteObject(bg); DeleteObject(hi);
     GdiFlush();
     /* BGRX -> RGBA with the panel slightly see-through */
-    for (int k = 0; k < w * h; k++) {
+    if (test_level >= 0) memset(pix, 0, (size_t)w * h * 4);
+    for (int k = all.top * w; k < all.bottom * w; k++) {
         u32 c = bits[k];
         pix[k] = ((c >> 16) & 0xff) | (c & 0xff00) | ((c & 0xff) << 16) | (232u << 24);
     }

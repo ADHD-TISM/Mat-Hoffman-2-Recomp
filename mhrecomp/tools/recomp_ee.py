@@ -469,7 +469,7 @@ def cond(i):
 # functions that start with a call to the runtime's ee_hook(addr) (runtime/main.c),
 # which may adjust their arguments or run the body itself (a nonzero return skips it):
 # 0x11dfd0 camera aspect setter, 0x101068 view frustum builder (both widescreen)
-HOOKS = {0x00125040}   # main.c ee_hook: MH2_UNLOCK fame table
+HOOKS = {0x00125040, 0x001251f0, 0x002a4760, 0x002a6e90}   # main.c ee_hook: MH2_UNLOCK
 
 def callexpr(t, entries):
     if t in entries: return f'f_{t:08x}();'

@@ -141,7 +141,110 @@ void ee_bb(u32 a) {
  * a freed and reused object is left alone. MH2_UNLOCK unset or 0: off. */
 static u32 fame_obj;
 static int unlock_on(void) { static int on = -1; if (on < 0) { const char *e = getenv("MH2_UNLOCK"); on = e && *e && *e != '0'; } return on; }
+/* Track IDs from the folder resolver at 0x1251f0. The stock Session
+ * map has eight city slots. The test picker can select all disc tracks. */
+static const struct { u8 id; const char *name; } test_tracks[] = {
+    { 0, "Oklahoma City" }, { 1, "Chicago" }, { 2, "Los Angeles" },
+    { 3, "Las Vegas" }, { 4, "New Orleans" }, { 5, "Portland" },
+    { 6, "Boston" }, { 7, "Hawaii" }, { 8, "Daytona" },
+    { 9, "San Francisco" }, { 10, "Austin" }, { 14, "Halfpipe" },
+};
+
+enum { TEST_TRACK_COUNT = sizeof(test_tracks) / sizeof(test_tracks[0]) };
+static u32 test_level_page;
+static int test_level_index;
+
+int test_level_count(void) { return TEST_TRACK_COUNT; }
+const char *test_level_name(int index) { return test_tracks[index].name; }
+void menu_show_test_levels(int index);
+
+static int guest_ram_object(u32 addr, u32 size) {
+    return addr >= 0x00400000u && addr <= (32u << 20) - size && !(addr & 3);
+}
+
+static u32 session_game(void) {
+    u32 root = mr32(0x003fa838);
+    if (!guest_ram_object(root, 0x2d4)) return 0;
+    u32 game = mr32(root + 0x2d0);
+    if (!guest_ram_object(game, 0x2c0) || mr32(game + 4) != 2) return 0;
+    u32 options = mr32(game + 0x2bc);
+    /* Initialized options always enable Oklahoma City. */
+    if (!guest_ram_object(options, 0xb2c) || mr32(options + 0xb0c) != 1)
+        return 0;
+    return game;
+}
+
+static void close_test_levels(void) {
+    test_level_page = 0;
+    menu_show_test_levels(-1);
+}
+
+static int test_level_input(u32 page) {
+    if (page != test_level_page || !page || GW(5) || !session_game() ||
+        mr32(page + 8) != 0x0043a230u || mr32(page + 0x3c8) != 1 || mr32(page + 0x1fd8) != 0)
+        return 0;
+
+    /* Controller action IDs are mapped by the game (fn 0x1cea80). */
+    u32 root = mr32(0x003fa838);
+    u32 pad = mr32(root + 4);
+    if (!guest_ram_object(pad, 0xcc0)) return 0;
+    u32 actions = mr32(pad + 0xcbc);
+    if (!guest_ram_object(actions, 0x144)) return 0;
+    u32 event = GW(6);
+    if (event == (u32)-1) return 0;
+    int step = 0;
+    if (event == mr32(actions + 0x124)) step = -1;          /* left */
+    else if (event == mr32(actions + 0x128)) step = 1;      /* right */
+    else if (event == mr32(actions + 0x12c)) step = -2;     /* up */
+    else if (event == mr32(actions + 0x130)) step = 2;      /* down */
+    if (step) {
+        test_level_index = (test_level_index + TEST_TRACK_COUNT + step) % TEST_TRACK_COUNT;
+        menu_show_test_levels(test_level_index);
+        GD(2) = 1;
+        return 1;
+    }
+    if (event == mr32(actions + 0x124 + 5 * 4) ||
+        event == mr32(actions + 0x124 + 6 * 4))
+        close_test_levels();
+    return 0;
+}
+
+static void select_test_level(u32 game) {
+    /* Session map confirmation calls the game's folder resolver here after
+     * choosing a city ID. Commit the picker ID before it derives any paths. */
+    static const u32 confirm_returns[] = {
+        0x002a72fc, 0x002a760c, 0x002a7838, 0x002a7b04, 0x002a7d30,
+        0x002a7f50, 0x002a817c, 0x002a8460,
+    };
+    if (!test_level_page || GW(17) != test_level_page ||
+        !game || game != session_game() || mr32(game + 0x48) >= 8)
+        return;
+    for (u32 i = 0; i < sizeof(confirm_returns) / sizeof(confirm_returns[0]); i++) {
+        if (GW(31) != confirm_returns[i]) continue;
+        mw32(game + 0x48, test_tracks[test_level_index].id);
+        LOG("test level: %s (ID %u)\n", test_tracks[test_level_index].name,
+            (unsigned)test_tracks[test_level_index].id);
+        close_test_levels();
+        return;
+    }
+}
+
 int ee_hook(u32 a) {
+    if (a == 0x002a4760u) {
+        u32 page = GW(4);
+        if (unlock_on() && session_game() && guest_ram_object(page, 0x2030) &&
+            mr32(page + 8) == 0x0043a230u) {
+            if (test_level_page != page) test_level_index = 0;
+            test_level_page = page;
+            menu_show_test_levels(test_level_index);
+        }
+        return 0;
+    }
+    if (a == 0x002a6e90u) return test_level_input(GW(4));
+    if (a == 0x001251f0u) {
+        select_test_level(GW(4));
+        return 0;
+    }
     if (a == 0x00125040u) {
         if (unlock_on()) { fame_obj = GW(4); LOG("unlock: fame table at %08x\n", fame_obj); }
         return 0;

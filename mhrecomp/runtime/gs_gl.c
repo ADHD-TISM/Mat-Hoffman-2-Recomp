@@ -1358,6 +1358,7 @@ static void apply_scale(int s) {
 
 /* the in-game menu over the picture (menu.c draws the bitmap) */
 void menu_size(int *w, int *h); void menu_render(u32 *pix); int menu_version(void);
+int menu_test_levels_visible(void);
 static void menu_overlay(int cw, int ch) {
     static GLuint mt; static int mver = -1, mw, mh;
     if (cw <= 0 || ch <= 0) return;
@@ -1470,7 +1471,7 @@ static void present_rect_(u32 fbp, u32 fbw, u32 psm, u32 dbx, u32 dby, u32 w, u3
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     }
-    { extern volatile int g_menu_visible; if (g_menu_visible) menu_overlay(cw, ch); }   /* in-game menu (menu.c) */
+    { extern volatile int g_menu_visible; if (g_menu_visible || menu_test_levels_visible()) menu_overlay(cw, ch); }   /* in-game menu (menu.c) */
     {   /* GS_SHOT_WINDOW=1: with GS_SHOT, also save the presented window (debugging the present filter) */
         static int ww = -1; if (ww < 0) ww = getenv("GS_SHOT_WINDOW") != 0;
         if (ww && shot && cw > 0 && ch > 0) {
