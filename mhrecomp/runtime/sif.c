@@ -26,6 +26,7 @@ static u32 sif_hw[5];           /* 1 MSCOM 2 SMCOM 3 MSFLG 4 SMFLG */
 static u32 sysreg[32];
 static u32 ee_buf;              /* EE packet receive buffer */
 static u32 dma_id = 1;
+static u32 sif_held;             /* deliveries held back because the EE handler was still running */
 /* sceSifAllocIopHeap / sceSifFreeIopHeap: first fit over 0x1c0000-0x1effff with
  * real frees (Mat Hoffman 2 allocates and frees a 160 KB buffer per sound bank;
  * a bump pointer walked off the end of IOP RAM). */
@@ -84,7 +85,15 @@ void sif_poll(void) {
     if (reboot_at) ee_set_event(reboot_at);
     iop_run();
     if (awaiting) {
-        if (dmac_stat & (1u << 5)) return;       /* EE handler has not run yet */
+        /* One packet at a time: the EE has a single receive buffer. Its SIF0
+         * handler has not started (interrupt still flagged), or it is running
+         * and may not have copied the packet out yet. The interrupt flag is
+         * cleared before the handler runs and events (this function) fire
+         * inside it; delivering then overwrote the packet. A lost RPC_END left
+         * the game's main thread waiting for its reply for ever (San Francisco
+         * froze at a fence, once in about 40 runs). */
+        extern int g_sif0_handler_runs;
+        if ((dmac_stat & (1u << 5)) || g_sif0_handler_runs) { if (g_sif0_handler_runs) sif_held++; return; }
         awaiting = 0;
     }
     if (qhead == qtail || !ee_buf) return;
@@ -94,6 +103,8 @@ void sif_poll(void) {
     dmac_raise(5);
     if (qhead != qtail) ee_set_event(ee.cycles + 4000);
 }
+
+void sif_stats(void) { LOG("sif: %u packets to the EE, %u deliveries held while its handler ran\n", (unsigned)qtail, sif_held); }
 
 static server_t *find_srv(u32 sid) {
     for (int i = 0; i < nsrv; i++) if (srv[i].sid == sid) return &srv[i];

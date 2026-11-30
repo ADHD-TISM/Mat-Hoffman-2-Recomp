@@ -38,6 +38,7 @@ static alarm_t alarms[64];
 static int cur = 1;
 static u64 order_ctr = 1;
 static int in_intr, in_idle;
+int g_sif0_handler_runs;   /* the DMAC channel 5 (SIF0) handlers are running */
 static u32 pending_intc, pending_dmac;
 static u64 next_vbon, next_vboff;
 static u32 heap_start, heap_end, vsync_flag_addr, vsync_field_addr;
@@ -146,9 +147,11 @@ static void dispatch_interrupts(void) {
         for (int c = 0; c < 15; c++) {
             if (!(pd & (1u << c))) continue;
             dmac_stat &= ~(1u << c);
+            if (c == 5) g_sif0_handler_runs = 1;   /* sif.c: the packet in the EE buffer is still being read */
             for (int k = 0; k < MAXH; k++)
                 if (dmac_h[k].used && dmac_h[k].cause == c && dmac_h[k].enabled)
                     run_handler(dmac_h[k].handler, dmac_h[k].gp, c, dmac_h[k].arg, 0);
+            if (c == 5) g_sif0_handler_runs = 0;
         }
     }
 }

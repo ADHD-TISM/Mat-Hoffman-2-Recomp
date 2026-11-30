@@ -391,3 +391,22 @@ Daytona, San Francisco, Austin, Halfpipe (track IDs 0-10 and 14).
   levels load. 13 new VU1 programs (Hawaii 2, Halfpipe 3, Portland 7, Boston
   1) and 4 gained entries: 76 programs, recipe 850 pieces. Same 12 runs with
   VU_CHECK: 222.7 million runs, 0 mismatches, nothing interpreted.
+
+## San Francisco freeze: a SIF packet overwritten (2026-11-30)
+One scripted San Francisco run stopped at a fence (timer at 1:51, picture
+frozen, vsyncs still counted). Its exit dump: main thread waiting on sema 8
+with count 0, called from SifCallRpc (fn 38eac0, WaitSema at 38ec70): an RPC
+reply from PS2SOUND never arrived. 60 later runs of the same route did not
+freeze; identical runs differ in the picture at that frame, so it is timing.
+- Cause found in the code, not caught live: kernel.c clears the DMAC channel 5
+  flag before it runs the EE's SIF0 handler, and events (sif_poll) fire inside
+  the handler. sif.c took "flag clear" as "packet read" and copied the next
+  packet into the EE's single receive buffer. If the handler had not copied the
+  first one yet, that packet (here an RPC_END) was lost.
+- Fix: sif_poll holds the next packet while the channel 5 handlers run
+  (g_sif0_handler_runs). The exit report counts it: "sif: N packets to the EE,
+  M deliveries held while its handler ran". 12 levels, 8,000 frames each: M is
+  1 to 11 per run, so the window opened in every run before the fix.
+- Not proven: that this window caused that freeze. If a level stops again with
+  the main thread on sema 8, look at the IOP side (a PS2SOUND handler that
+  does not return).
