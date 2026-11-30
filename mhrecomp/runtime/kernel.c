@@ -38,8 +38,14 @@ static alarm_t alarms[64];
 static int cur = 1;
 static u64 order_ctr = 1;
 static int in_intr, in_idle;
-int g_sif0_handler_runs;   /* the DMAC channel 5 (SIF0) handlers are running */
 static u32 pending_intc, pending_dmac;
+static int sif0_handler_runs;   /* the DMAC channel 5 (SIF0) handlers are running */
+/* sif.c: the EE has not finished with the packet in its receive buffer. Its
+ * SIF0 handlers run now, or they are due (pending and enabled) although the
+ * game cleared the D_STAT bit itself. */
+int kernel_sif0_busy(void) {
+    return sif0_handler_runs || ((pending_dmac & (dmac_stat >> 16)) >> 5 & 1);
+}
 static u64 next_vbon, next_vboff;
 static u32 heap_start, heap_end, vsync_flag_addr, vsync_field_addr;
 static void *main_fiber;
@@ -147,11 +153,11 @@ static void dispatch_interrupts(void) {
         for (int c = 0; c < 15; c++) {
             if (!(pd & (1u << c))) continue;
             dmac_stat &= ~(1u << c);
-            if (c == 5) g_sif0_handler_runs = 1;   /* sif.c: the packet in the EE buffer is still being read */
+            if (c == 5) sif0_handler_runs = 1;
             for (int k = 0; k < MAXH; k++)
                 if (dmac_h[k].used && dmac_h[k].cause == c && dmac_h[k].enabled)
                     run_handler(dmac_h[k].handler, dmac_h[k].gp, c, dmac_h[k].arg, 0);
-            if (c == 5) g_sif0_handler_runs = 0;
+            if (c == 5) { sif0_handler_runs = 0; ee_set_event(ee.cycles + 4000); }   /* sif_poll may have held a packet back */
         }
     }
 }

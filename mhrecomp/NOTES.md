@@ -403,10 +403,16 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   the handler. sif.c took "flag clear" as "packet read" and copied the next
   packet into the EE's single receive buffer. If the handler had not copied the
   first one yet, that packet (here an RPC_END) was lost.
-- Fix: sif_poll holds the next packet while the channel 5 handlers run
-  (g_sif0_handler_runs). The exit report counts it: "sif: N packets to the EE,
-  M deliveries held while its handler ran". 12 levels, 8,000 frames each: M is
-  1 to 11 per run, so the window opened in every run before the fix.
+- Fix: sif_poll holds the next packet while the EE's channel 5 handlers run
+  or are due (kernel_sif0_busy: also covers a handler still pending after the
+  game cleared the D_STAT bit itself, as its SIF set-up code at 38dc00 does).
+  After the handlers return, kernel.c asks for an event 4,000 cycles later so a
+  held packet does not wait for the next vblank.
+- The exit report counts real holds only (a packet was ready and the old code
+  would have delivered it): "sif: N packets delivered to the EE, a ready packet
+  held back M times". 13 runs of 7,000 to 8,000 frames (12 levels and one
+  normal Session run), about 56,000 packets: M is 0 in 12 runs and 1 in Boston.
+  So the dangerous case is rare, which fits a freeze seen once.
 - Not proven: that this window caused that freeze. If a level stops again with
   the main thread on sema 8, look at the IOP side (a PS2SOUND handler that
   does not return).

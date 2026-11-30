@@ -26,7 +26,8 @@ static u32 sif_hw[5];           /* 1 MSCOM 2 SMCOM 3 MSFLG 4 SMFLG */
 static u32 sysreg[32];
 static u32 ee_buf;              /* EE packet receive buffer */
 static u32 dma_id = 1;
-static u32 sif_held;             /* deliveries held back because the EE handler was still running */
+static u32 sif_held;             /* sif_poll calls that held a ready packet back: the EE handler had not finished */
+static u32 sif_sent;             /* packets delivered to the EE, whole run */
 /* sceSifAllocIopHeap / sceSifFreeIopHeap: first fit over 0x1c0000-0x1effff with
  * real frees (Mat Hoffman 2 allocates and frees a 160 KB buffer per sound bank;
  * a bump pointer walked off the end of IOP RAM). */
@@ -89,22 +90,25 @@ void sif_poll(void) {
          * handler has not started (interrupt still flagged), or it is running
          * and may not have copied the packet out yet. The interrupt flag is
          * cleared before the handler runs and events (this function) fire
-         * inside it; delivering then overwrote the packet. A lost RPC_END left
-         * the game's main thread waiting for its reply for ever (San Francisco
-         * froze at a fence, once in about 40 runs). */
-        extern int g_sif0_handler_runs;
-        if ((dmac_stat & (1u << 5)) || g_sif0_handler_runs) { if (g_sif0_handler_runs) sif_held++; return; }
+         * inside it; delivering then overwrote the packet. A lost RPC_END would
+         * leave the main thread in SifCallRpc for ever (suspected in one San
+         * Francisco freeze; see NOTES). */
+        int busy = kernel_sif0_busy();
+        if ((dmac_stat & (1u << 5)) || busy) {
+            if (busy && qhead != qtail && ee_buf) sif_held++;   /* a packet was ready: the old code delivered it here */
+            return;
+        }
         awaiting = 0;
     }
     if (qhead == qtail || !ee_buf) return;
     pkt_t *p = &queue[qhead & 63]; qhead++;
     ee_copy_to(ee_buf, p->data, p->size);
-    awaiting = 1;
+    awaiting = 1; sif_sent++;
     dmac_raise(5);
     if (qhead != qtail) ee_set_event(ee.cycles + 4000);
 }
 
-void sif_stats(void) { LOG("sif: %u packets to the EE, %u deliveries held while its handler ran\n", (unsigned)qtail, sif_held); }
+void sif_stats(void) { LOG("sif: %u packets delivered to the EE, a ready packet held back %u times while its handler had not finished\n", sif_sent, sif_held); }
 
 static server_t *find_srv(u32 sid) {
     for (int i = 0; i < nsrv; i++) if (srv[i].sid == sid) return &srv[i];

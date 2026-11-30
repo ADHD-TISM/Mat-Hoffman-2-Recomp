@@ -44,6 +44,7 @@ void sif_set_reg(u32 r, u32 v);
 int  sif_set_dma(u32 list, int n);
 int  sif_dma_stat(int id);
 void sif_poll(void);          /* deliver pending IOP->EE packets */
+int kernel_sif0_busy(void);   /* kernel.c: the EE's SIF0 handlers run or are due */
 extern u8 iop_ram[2 << 20];
 
 /* gs.c */
