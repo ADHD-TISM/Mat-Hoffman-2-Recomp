@@ -85,25 +85,27 @@ static u64 hash_code(void) {
 
 /* called before every VU1 run: keeps vu1_code_hash and cur_snap current */
 static void vu1_code_check(void) {
-    if (!rec_init) { rec_init = 1; rec_dir = getenv("VU_RECORD"); }
+    if (!rec_init) { rec_init = 1; rec_dir = getenv("VU_RECORD"); if (rec_dir && !*rec_dir) rec_dir = 0; }
     if (seen_gen == vu1_code_gen) return;
     seen_gen = vu1_code_gen;
     vu1_code_hash = hash_code();
-    cur_snap = 0;
+    cur_snap = 0;   /* snaps[] holds recorded images only: rec_missed adds this one on its first miss */
     for (int i = 0; i < nsnaps; i++) if (snaps[i].hash == vu1_code_hash) cur_snap = &snaps[i];
-    if (!cur_snap && nsnaps < 256) {
-        cur_snap = &snaps[nsnaps++]; cur_snap->hash = vu1_code_hash; cur_snap->npcs = 0; cur_snap->written = 0;
-    } else if (!cur_snap && rec_dir) {
-        static int told;
-        if (!told++) LOG("vu: VU_RECORD: more than 256 VU1 memory images in this run, later ones are not recorded\n");
-    }
 }
 
 /* VU_RECORD: a run from pc had no compiled code. Write the memory image (once)
  * and add pc to its entry list. Runs that compiled code served are not
  * recorded: the image would only repeat code the recompiler already has. */
 static void rec_missed(u32 pc) {
-    if (!rec_dir || !cur_snap) return;
+    if (!rec_dir) return;
+    if (!cur_snap) {
+        if (nsnaps >= 256) {
+            static int told;
+            if (!told++) LOG("vu: VU_RECORD: 256 VU1 memory images recorded in this run, later ones are not\n");
+            return;
+        }
+        cur_snap = &snaps[nsnaps++]; cur_snap->hash = vu1_code_hash; cur_snap->npcs = 0; cur_snap->written = 0;
+    }
     char name[512];
     if (!cur_snap->written) {
         cur_snap->written = 1;
@@ -153,7 +155,7 @@ const u8 *vu1_rec_ok;
 static void (*rec_fn)(vu_t *, u32);
 static const u8 *rec_ok;
 static u32 rec_gen;
-static u64 n_clo_runs, n_miss_runs;
+static u64 n_clo_runs, n_miss_runs, n_clo_resets;
 
 /* ---- closures: compiled code for a memory image that is no recorded snapshot ------
  * vu1_clo_table (tools/recomp_vu.py) lists, per entry, the pairs a run from it can
@@ -182,8 +184,7 @@ static int clo_find(u32 pc) {
     u32 k = ((u32)(vu1_code_hash ^ (vu1_code_hash >> 32)) * 0x9e3779b1u + e) & 4095;
     static int clo_used;
     if (clo_used >= 3072) {     /* three quarters full: start over (the entries are only a cache) */
-        static int told;
-        if (!told++) LOG("vu: closure cache emptied after %d (memory image, entry) cases\n", clo_used);
+        n_clo_resets++;
         memset(clo_cache, 0, sizeof clo_cache); clo_used = 0;
     }
     for (int n = 0; n < 4096; n++, k = (k + 1) & 4095) {
@@ -350,5 +351,6 @@ void vu_stats(void) {
         (unsigned long long)n_check_runs, (unsigned long long)n_check_bad);
     LOG("vu: vu1 %llu of the recompiled runs matched by closure (image or entry not recorded), %llu runs interpreted\n",
         (unsigned long long)n_clo_runs, (unsigned long long)n_miss_runs);
+    if (n_clo_resets) LOG("vu: closure cache emptied %llu times (3072 memory image and entry cases each)\n", (unsigned long long)n_clo_resets);
     if (n_rec_fallback) LOG("vu: vu1 %llu jumps to pairs that were not recompiled (interpreted)\n", (unsigned long long)n_rec_fallback);
 }

@@ -89,9 +89,22 @@ def lower_reads_flags(lo, hi):
             if x2 in (0x3d, 0x3e, 0x3f) and (is_ in (16, 17) or it in (16, 17)): return True
     return False
 
-def flag_liveness(code, live):
-    """returns the set of pairs whose upper flag update must be kept"""
+def flag_liveness(code, live, enter):
+    """returns the set of pairs whose upper flag update must be kept.
+    enter: pairs a run or a JR/JALR may start at (clamp_analysis U)."""
     def w(p, k): return int.from_bytes(code[p + 4 * k:p + 4 * k + 4], 'little')
+    def br(p): return is_branch(w(p, 0), w(p, 1))
+    # A branch in a branch delay slot is not modelled here (the second delay slot is the
+    # first branch's target): keep every update, as clamp_analysis skips no clamp.
+    if any(br(p) and br((p - 8) & 0x3ff8) for p in live): return set(live)
+    # Pairs that can be reached by a jump. Such a pair in a B/BAL delay slot is then not
+    # running as the delay slot: it falls through to p + 8, so that edge must stay.
+    jumped = set(enter)
+    for p in live:
+        lo, hi = w(p, 0), w(p, 1)
+        if not hi & 0x80000000:
+            op = lo >> 25
+            if op in (0x20, 0x21) or 0x28 <= op <= 0x2f: jumped.add((p + 8 + imm11(lo) * 8) & 0x3ff8)
     succ = {}
     for p in live:
         lo, hi = w(p, 0), w(p, 1)
@@ -104,7 +117,7 @@ def flag_liveness(code, live):
                 pop = plo >> 25
                 if pop in (0x20, 0x21) or 0x28 <= pop <= 0x2f:
                     s.add((prev + 8 + imm11(plo) * 8) & 0x3ff8)       # p is the delay slot
-                    if pop in (0x20, 0x21): s.discard((p + 8) & 0x3ff8)  # B/BAL: no fall-through (a BAL return comes back via JR = unknown)
+                    if pop in (0x20, 0x21) and p not in jumped: s.discard((p + 8) & 0x3ff8)  # B/BAL: no fall-through (a BAL return comes back via JR = unknown)
                 if pop in (0x24, 0x25): unknown = True                 # JR/JALR target unknown
             if phi & 0x40000000: unknown = True                        # p runs after an E bit: run ends
         if hi & 0x40000000: pass                                        # next pair still runs
@@ -287,9 +300,9 @@ for path in snaps:
     entries = [int(x, 16) for x in open(pcs_path).read().split()] if os.path.exists(pcs_path) else [0]
     entries.append(0)
     live = reachable(code, entries)
-    keepf = flag_liveness(code, live)
     plain = plain_pairs(code, live)
     cl, U, guard = clamp_analysis(code, live, entries)
+    keepf = flag_liveness(code, live, U)
     nflag = sum(1 for q in live if upper_sets_flags(int.from_bytes(code[q + 4:q + 8], 'little')))
     npairs = len(code) // 8
     fn = f'vu1_rec_{h}'
@@ -307,8 +320,8 @@ for path in snaps:
     for e in sorted({x & 0x3ff8 for x in entries}):
         le = reachable(code, [e])
         # A closure is only listed if control cannot leave it unseen:
-        # - no branch in a branch delay slot (a JR there has an unguarded target, and the
-        #   analyses above give up on such code);
+        # - no branch in a branch delay slot (a JR there has an unguarded target; the
+        #   analyses above keep every clamp and flag update for such code);
         # - every pair a guarded JR or a run may enter (U inside the closure) stays inside
         #   it with all it can reach.
         # Otherwise only the whole snapshot runs compiled (its own table covers it).
