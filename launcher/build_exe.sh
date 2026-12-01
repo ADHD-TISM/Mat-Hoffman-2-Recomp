@@ -3,12 +3,18 @@
 # files), both put in the repository folder. The program needs _internal next to it.
 # One-folder mode, not one-file: a one-file program unpacks itself to a temporary folder at every start, which
 # virus scanners read as a dropper (VirusTotal 2026-12-01: 7 of 69 engines flagged the one-file build).
+# For Windows, run from Git Bash: the result is a Windows program.
 # Needs Python 3 with Tk and PyInstaller 6 or later (python -m pip install pyinstaller).
-# DIST=<folder> puts the program there instead of the repository folder.
+# DIST=<folder> puts the program there instead of the repository folder. An _internal folder there is replaced
+# only if this launcher is next to it: every one-folder PyInstaller program has a folder of that name.
 # PYI_SRC=<a PyInstaller source tree> builds with that PyInstaller and its bootloader, built from source by
 # launcher/build_bootloader.sh (fewer false alarms from virus scanners than the prebuilt one). Without it, the
 # installed PyInstaller is used. It replaces any PYTHONPATH.
 set -e
+case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) ;;
+    *) echo "launcher/build_exe.sh builds the Windows program: run it from Git Bash on Windows" >&2; exit 2;;
+esac
 if [ -n "$PYI_SRC" ]; then
     SRC_DIR=$(CDPATH= cd -- "$PYI_SRC" 2>/dev/null && pwd) || { echo "no folder $PYI_SRC" >&2; exit 2; }
     PYI_SRC=$SRC_DIR   # absolute: the build below runs from another folder
@@ -28,6 +34,10 @@ WORK=../work/launcher_pyi
 mkdir -p "$WORK"
 WORK=$(CDPATH= cd -- "$WORK" && pwd)
 PROG="Mat Hoffman's Pro BMX 2 Launcher"
+# checked before the build, so a wrong DIST costs no build time and nothing is removed
+if [ -e "$OUT/_internal" ] && [ ! -f "$OUT/$PROG.exe" ]; then
+    echo "$OUT/_internal belongs to another program (no $PROG.exe next to it): choose another DIST" >&2; exit 2
+fi
 rm -rf "$WORK/onedir"
 # PyInstaller is a Windows program: give it Windows paths (Git Bash does not convert a path with ' or ( in it)
 WWORK=$(cygpath -w "$WORK" 2>/dev/null || echo "$WORK")

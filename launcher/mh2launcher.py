@@ -420,7 +420,8 @@ def update_launcher(P, C, log):
     if not REPO:
         raise Fail("The project is not published online yet, so there is no newer launcher to get.")
     if FROZEN:
-        raise Fail("This is the packaged launcher: download the new launcher from the project's releases page.")
+        raise Fail("This is the packaged launcher: download the new launcher from the project's releases page "
+                   "and replace both the program and the _internal folder next to it.")
     tag = latest_tag(log, strict=True)
     z = fetch_project_zip(P, tag, log)
     try:
