@@ -449,3 +449,10 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   disc image" (it used to guess from the size and fail later); the launcher
   refuses it too. gsgl_sync_z reads the rows drawn by any target that shares
   the Z texture, the same rule as gsgl_vram_written.
+- Hand playtest by the user (2026-11-30, game\mh2.exe at 9be46ee, MH2_UNLOCK,
+  low volume): reported "all good". No list of the levels ridden was given.
+  Its log (60,646 frames, 118 over 17 ms) shows 4 VU1 programs that are not
+  in gen_vu and ran interpreted: f75b7e19549cb6fd, 62522d7bafa82b87,
+  5bc6b8456e803343, e646c86c38cdbba4, and two unrecorded entries (1090, 2138).
+  The scripted surveys never reach them (one rider, Session, no menus beyond
+  the map). To do: a hand run with VU_RECORD over the same screens.
