@@ -72,8 +72,8 @@ static u32 seen_gen;
 u64 vu1_code_hash;
 static const char *rec_dir;
 static int rec_init;
-typedef struct { u64 hash; u16 pcs[64]; int npcs; } snap_t;
-static snap_t snaps[64]; static int nsnaps; static snap_t *cur_snap;
+typedef struct { u64 hash; u16 pcs[64]; int npcs, written; } snap_t;
+static snap_t snaps[256]; static int nsnaps; static snap_t *cur_snap;
 
 static u64 hash_code(void) {
     u64 h = 0xcbf29ce484222325ull;
@@ -82,33 +82,37 @@ static u64 hash_code(void) {
     return h;
 }
 
-static void rec_pcs(snap_t *s) {
-    if (!rec_dir) return;
-    char name[512]; snprintf(name, sizeof name, "%s/vu1_%016llx.pcs", rec_dir, (unsigned long long)s->hash);
-    FILE *f = fopen(name, "w"); if (!f) return;
-    for (int i = 0; i < s->npcs; i++) fprintf(f, "%04x\n", s->pcs[i]);
-    fclose(f);
+/* called before every VU1 run: keeps vu1_code_hash and cur_snap current */
+static void vu1_code_check(void) {
+    if (!rec_init) { rec_init = 1; rec_dir = getenv("VU_RECORD"); }
+    if (seen_gen == vu1_code_gen) return;
+    seen_gen = vu1_code_gen;
+    vu1_code_hash = hash_code();
+    cur_snap = 0;
+    for (int i = 0; i < nsnaps; i++) if (snaps[i].hash == vu1_code_hash) cur_snap = &snaps[i];
+    if (!cur_snap && nsnaps < 256) {
+        cur_snap = &snaps[nsnaps++]; cur_snap->hash = vu1_code_hash; cur_snap->npcs = 0; cur_snap->written = 0;
+    }
 }
 
-static void vu1_code_check(u32 pc) {
-    if (!rec_init) { rec_init = 1; rec_dir = getenv("VU_RECORD"); }
-    if (seen_gen != vu1_code_gen) {
-        seen_gen = vu1_code_gen;
-        vu1_code_hash = hash_code();
-        cur_snap = 0;
-        for (int i = 0; i < nsnaps; i++) if (snaps[i].hash == vu1_code_hash) cur_snap = &snaps[i];
-        if (!cur_snap && nsnaps < 64) {
-            cur_snap = &snaps[nsnaps++]; cur_snap->hash = vu1_code_hash; cur_snap->npcs = 0;
-            LOG("vu: VU1 code snapshot %016llx (%d so far)\n", (unsigned long long)vu1_code_hash, nsnaps);
-            if (rec_dir) {
-                char name[512]; snprintf(name, sizeof name, "%s/vu1_%016llx.bin", rec_dir, (unsigned long long)vu1_code_hash);
-                FILE *f = fopen(name, "wb"); if (f) { fwrite(vu1_code, 1, 0x4000, f); fclose(f); }
-            }
-        }
+/* VU_RECORD: a run from pc had no compiled code. Write the memory image (once)
+ * and add pc to its entry list. Runs that compiled code served are not
+ * recorded: the image would only repeat code the recompiler already has. */
+static void rec_missed(u32 pc) {
+    if (!rec_dir || !cur_snap) return;
+    char name[512];
+    if (!cur_snap->written) {
+        cur_snap->written = 1;
+        snprintf(name, sizeof name, "%s/vu1_%016llx.bin", rec_dir, (unsigned long long)cur_snap->hash);
+        FILE *f = fopen(name, "wb"); if (f) { fwrite(vu1_code, 1, 0x4000, f); fclose(f); }
     }
-    if (!cur_snap) return;
     for (int i = 0; i < cur_snap->npcs; i++) if (cur_snap->pcs[i] == pc) return;
-    if (cur_snap->npcs < 64) { cur_snap->pcs[cur_snap->npcs++] = (u16)pc; rec_pcs(cur_snap); }
+    if (cur_snap->npcs >= 64) return;
+    cur_snap->pcs[cur_snap->npcs++] = (u16)pc;
+    snprintf(name, sizeof name, "%s/vu1_%016llx.pcs", rec_dir, (unsigned long long)cur_snap->hash);
+    FILE *f = fopen(name, "w"); if (!f) return;
+    for (int i = 0; i < cur_snap->npcs; i++) fprintf(f, "%04x\n", cur_snap->pcs[i]);
+    fclose(f);
 }
 
 static void vu_interp_state(vu_t *v, u32 pc, int n, int end_after, int branch_pending, u32 branch_to);
@@ -135,11 +139,72 @@ void vu_rec_new_entry(vu_t *v, u32 pc) {
 #if __has_include("vu1_rec.h")
 #include "vu1_rec.h"
 #else
-static const struct { u64 hash; void (*fn)(vu_t *, u32); } vu1_rec_table[] = { { 0, 0 } };
+static const struct { u64 hash; void (*fn)(vu_t *, u32); const u8 *ok; } vu1_rec_table[] = { { 0, 0, 0 } };
 #endif
+#ifndef VU1_HAVE_CLOSURES
+static const struct { u16 entry, nr; const u16 *r; u64 h1, h2; void (*fn)(vu_t *, u32); const u32 *ok; } vu1_clo_table[] = { { 0, 0, 0, 0, 0, 0, 0 } };
+#endif
+const u8 *vu1_rec_ok;
 
 static void (*rec_fn)(vu_t *, u32);
+static const u8 *rec_ok;
 static u32 rec_gen;
+static u64 n_clo_runs, n_miss_runs;
+
+/* ---- closures: compiled code for a memory image that is no recorded snapshot ------
+ * vu1_clo_table (tools/recomp_vu.py) lists, per entry, the pairs a run from it can
+ * reach in some snapshot, two hashes of their bytes and that snapshot's function.
+ * If the current memory has the same bytes there, the function is valid for a run
+ * from that entry. The result is kept per (memory hash, entry). */
+typedef struct { u64 hash; u16 entry; s16 clo; u8 used; } clo_slot;
+static clo_slot clo_cache[4096];
+
+/* the same sums as closure_hash() in tools/recomp_vu.py */
+static void clo_hash(const u16 *r, int nr, u64 *o1, u64 *o2) {
+    u64 h1 = 0xcbf29ce484222325ull, h2 = 0x9e3779b97f4a7c15ull;
+#define CLO_MIX(X) do { u64 x_ = (X); h1 = (h1 ^ x_) * 0x100000001b3ull; h2 = (h2 ^ x_) * 0xff51afd7ed558ccdull; h2 ^= h2 >> 29; } while (0)
+    for (int i = 0; i < nr; i++) {
+        u32 a = r[2 * i], b = r[2 * i + 1];
+        CLO_MIX((u64)a | ((u64)b << 16));
+        for (u32 q = a; q < b && q < 0x4000; q += 8) { u64 w; memcpy(&w, vu1_code + q, 8); CLO_MIX(w); }
+    }
+#undef CLO_MIX
+    *o1 = h1; *o2 = h2;
+}
+
+/* index into vu1_clo_table of a closure that matches the memory for a run from pc, or -1 */
+static int clo_find(u32 pc) {
+    u32 e = pc & 0x3ff8;
+    u32 k = ((u32)(vu1_code_hash ^ (vu1_code_hash >> 32)) * 0x9e3779b1u + e) & 4095;
+    for (int n = 0; n < 4096; n++, k = (k + 1) & 4095) {
+        clo_slot *c = &clo_cache[k];
+        if (c->used) {
+            if (c->hash == vu1_code_hash && c->entry == e) return c->clo;
+            continue;
+        }
+        int found = -1;
+        for (int i = 0; vu1_clo_table[i].fn && found < 0 && i < 32767; i++) {
+            if (vu1_clo_table[i].entry != e) continue;
+            u64 h1, h2; clo_hash(vu1_clo_table[i].r, vu1_clo_table[i].nr, &h1, &h2);
+            if (h1 == vu1_clo_table[i].h1 && h2 == vu1_clo_table[i].h2) found = i;
+        }
+        c->used = 1; c->hash = vu1_code_hash; c->entry = (u16)e; c->clo = (s16)found;
+        return found;
+    }
+    return -1;      /* cache full: interpret */
+}
+
+/* the closure's entry table, one byte per pair as the generated code reads it */
+static const u8 *clo_ok(int i) {
+    static u8 *tab[4096];
+    if (i < 0 || i >= 4096) return 0;
+    if (!tab[i]) {
+        tab[i] = calloc(1, 0x4000 / 8);
+        if (!tab[i]) return 0;
+        for (int q = 0; q < 0x4000 / 8; q++) tab[i][q] = (u8)((vu1_clo_table[i].ok[q >> 5] >> (q & 31)) & 1);
+    }
+    return tab[i];
+}
 static int rec_mode = -1;        /* 0 interpreter only (VU_INTERP), 1 compiled, 2 compiled + check every run (VU_CHECK) */
 static u64 n_rec_runs, n_check_runs, n_check_bad;
 
@@ -172,20 +237,37 @@ static int snap_diff(const vu1_snap *a, const vu1_snap *b, char *why, size_t n) 
 
 static void vu1_run_compiled(vu_t *v, u32 pc) {
     if (rec_mode < 0) rec_mode = getenv("VU_INTERP") ? 0 : getenv("VU_CHECK") ? 2 : 1;
-    if (rec_gen != vu1_code_gen || !rec_fn) {
-        if (rec_gen != vu1_code_gen) {
-            rec_gen = vu1_code_gen; rec_fn = 0;
-            /* The game swaps VU1 programs about 8 times a frame: report each program once. */
-            static u64 told[256]; static int ntold; int k, seen = 0;
-            for (k = 0; vu1_rec_table[k].fn; k++) if (vu1_rec_table[k].hash == vu1_code_hash) rec_fn = vu1_rec_table[k].fn;
-            for (k = 0; k < ntold; k++) if (told[k] == vu1_code_hash) seen = 1;
-            if (rec_mode && !seen && ntold < 256) {
-                told[ntold++] = vu1_code_hash;
-                LOG("vu: VU1 code %016llx %s\n", (unsigned long long)vu1_code_hash, rec_fn ? "runs recompiled" : "not recompiled, interpreting");
-            }
+    if (rec_gen != vu1_code_gen) {
+        rec_gen = vu1_code_gen; rec_fn = 0; rec_ok = 0;
+        for (int k = 0; vu1_rec_table[k].fn; k++) if (vu1_rec_table[k].hash == vu1_code_hash) { rec_fn = vu1_rec_table[k].fn; rec_ok = vu1_rec_table[k].ok; }
+    }
+    /* compiled code for this run: the recorded snapshot if pc is one of its entries,
+       else a closure of pc that matches the memory */
+    void (*fn)(vu_t *, u32) = 0; const u8 *ok = 0;
+    if (rec_mode) {
+        if (rec_fn && rec_ok[(pc & 0x3ff8) >> 3]) { fn = rec_fn; ok = rec_ok; }
+        else {
+            int c = clo_find(pc);
+            if (c >= 0 && (ok = clo_ok(c))) { fn = vu1_clo_table[c].fn; n_clo_runs++; }
         }
     }
-    if (!rec_mode || !rec_fn) { vu_interp(v, pc, 1); return; }
+    if (!fn) {
+        if (rec_mode) {
+            n_miss_runs++;
+            /* The game swaps VU1 programs about 8 times a frame: report each case once. */
+            static struct { u64 hash; u16 pc; } told[256]; static int ntold; int k;
+            u16 e = (u16)(pc & 0x3ff8);
+            for (k = 0; k < ntold && !(told[k].hash == vu1_code_hash && told[k].pc == e); k++) {}
+            if (k == ntold && ntold < 256) {
+                told[ntold].hash = vu1_code_hash; told[ntold++].pc = e;
+                LOG("vu: VU1 code %016llx entry %04x not recompiled, interpreting (record it with VU_RECORD)\n", (unsigned long long)vu1_code_hash, e);
+            }
+        }
+        rec_missed(pc & 0x3ff8);
+        vu_interp(v, pc, 1);
+        return;
+    }
+    vu1_rec_ok = ok;
     n_rec_runs++;
     if (rec_mode == 2) {
         static vu1_snap before, ref, got;
@@ -193,7 +275,7 @@ static void vu1_run_compiled(vu_t *v, u32 pc) {
         vu_no_kick = 1; vu_interp(v, pc, 1); vu_no_kick = 0;
         snap_take(&ref, v);
         snap_put(&before, v);
-        rec_fn(v, pc);
+        fn(v, pc);
         snap_take(&got, v);
         n_check_runs++;
         char why[96];
@@ -202,7 +284,7 @@ static void vu1_run_compiled(vu_t *v, u32 pc) {
         }
         return;
     }
-    rec_fn(v, pc);
+    fn(v, pc);
 }
 
 /* ---- run --------------------------------------------------------------------------- */
@@ -212,7 +294,7 @@ static void vu_run(int n, u32 pc) {
     v->status = VIP(v)[16] & 0xfff; v->mac = VIP(v)[17] & 0xffff;
     if (pc == 0xffffffffu) pc = v->tpc;
     v->runs++;
-    if (n == 1) { vu1_code_check(pc & 0x3ff8); vu1_run_compiled(v, pc); }
+    if (n == 1) { vu1_code_check(); vu1_run_compiled(v, pc); }
     else vu_interp(v, pc, n);
     VIP(v)[16] = v->status; VIP(v)[17] = v->mac;
     clip_flush(v);
@@ -255,5 +337,7 @@ void vu_stats(void) {
         (unsigned long long)VU[0].pairs, (unsigned long long)VU[1].runs, (unsigned long long)VU[1].pairs);
     LOG("vu: vu1 %llu recompiled runs, %llu checked, %llu mismatches\n", (unsigned long long)n_rec_runs,
         (unsigned long long)n_check_runs, (unsigned long long)n_check_bad);
+    LOG("vu: vu1 %llu of the recompiled runs matched by closure (memory image not recorded), %llu runs interpreted\n",
+        (unsigned long long)n_clo_runs, (unsigned long long)n_miss_runs);
     if (n_rec_fallback) LOG("vu: vu1 %llu jumps to pairs that were not recompiled (interpreted)\n", (unsigned long long)n_rec_fallback);
 }

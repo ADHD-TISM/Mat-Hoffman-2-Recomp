@@ -455,7 +455,7 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   in gen_vu and ran interpreted: f75b7e19549cb6fd, 62522d7bafa82b87,
   5bc6b8456e803343, e646c86c38cdbba4, and two unrecorded entries (1090, 2138).
   The scripted surveys never reach them (one rider, Session, no menus beyond
-  the map). To do: a hand run with VU_RECORD over the same screens.
+  the map). Done: see the next two sections.
 
 ## 87 VU1 programs: Road Trip, Multiplayer, a hand recording (2026-11-30)
 - The mode menu has four entries (it wraps): 0 Road Trip, 1 Session, 2 Free
@@ -469,6 +469,52 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   a47b07a2aa0e8e18. Total 87 programs, recipe 981 pieces.
 - VU_CHECK, 20,000 frames: Road Trip 35.1 million runs, Multiplayer 38.8
   million runs, 0 mismatches, nothing interpreted; the 4 scripted programs ran
-  recompiled. NOT checked: the 7 programs of the hand run (no scripted route
-  reaches them). To check them: a hand run with VU_CHECK=1 over the same
-  screens, then read the "mismatches" line.
+  recompiled. The 7 programs of the hand run were checked on 2026-12-01: the
+  busy-input soak reaches them (Oklahoma City 3, Chicago 4), 83.4 million
+  checked runs, 0 mismatches.
+
+## VU1 closures: compiled code without a recorded snapshot (2026-12-01)
+- Finding: a soak with busy pad input (soak script: a new pad state every 45 to
+  75 frames, tricks, crashes, a second session) kept meeting new VU1 memory
+  images: 76 -> 87 -> 104 -> 121 programs in three rounds, no end in sight. The
+  recipe shows why: all images are built from 112 fixed pieces, each always at
+  the same address, in many combinations.
+- A run from entry E executes only the pairs reachable from E (its closure),
+  and the generated code for those pairs depends on nothing else: flag
+  liveness looks at successors, the clamp analysis only gets more careful with
+  extra predecessors, a plain pair's check of the pair before it matters only
+  when that pair runs first. 121 images hold 610 (image, entry) cases but only
+  92 distinct closures.
+- recomp_vu.py now lists every distinct closure in vu1_rec.h (ranges, two
+  64-bit hashes, the snapshot's function, the U pairs inside the closure).
+  vu.c: a run uses the recorded snapshot when the entry is one of its entries,
+  else a closure of that entry whose bytes match the memory (result cached per
+  memory hash and entry), else the interpreter. With a closure the JR guard and
+  the entry check use the closure's own table (vu1_rec_ok): a JR to a pair
+  outside it would run code generated from other bytes, so it falls back.
+- VU_RECORD now writes an image only when a run from it was interpreted, with
+  the entries that missed. Images served by compiled code are not recorded any
+  more (they add nothing). VU_RECORD and VU_CHECK can be set together.
+- Proof run: a build with only the first 76 programs, VU_CHECK, soak of
+  Chicago, New Orleans, Boston and Halfpipe: 170 million checked runs, 10,863
+  of them through closures, 0 mismatches.
+- With 121 programs, third input pattern, 24,000 frames, all 12 levels: 620
+  million checked runs, 0 mismatches; closures served 1.62 million runs
+  (Boston 1.53 million); interpreted: Boston 12,388 and Hawaii 22,171 runs,
+  0 in the other ten. Those gave 4 more images: 125 programs.
+- So interpreted runs are now rare and harmless (the interpreter is correct,
+  only slower). A new closure still needs a recording; the log line is
+  "VU1 code <hash> entry <pc> not recompiled".
+- Park editor (mode menu, right): 2 programs recorded. Not ridden further.
+
+## Z slots and card write protection (2026-12-01)
+- depth_for recycles the Z slot used longest ago and detaches its texture from
+  the targets that held it. Tested with a build with -DZT_N=1 (one slot):
+  Boston rides, exit 0, picture sane. The game itself stays under 16.
+- mc_lock (mc.c) refuses every call that changes the card for the rest of the
+  run. The MH2_UNLOCK picker sets it when it loads an ID past 7.
+  MC_READONLY=1 sets it at start-up. Checked in Road Trip on an empty card:
+  nothing is written. The game still shows "save successful" (it does not
+  look at the error of these calls); only the log says the write was refused.
+- A Session run does not write to the card at all (14,000 frames, 0 writes).
+

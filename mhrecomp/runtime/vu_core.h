@@ -462,6 +462,7 @@ AI int lower(vu_t *v, u32 w, u32 pc, u32 *target, int vu) {
         VU[1].cp_n = lv_.cp_n; VU[1].clip_new = lv_.clip_new;                         \
         for (int k_ = 0; k_ < lv_.cp_n; k_++) { VU[1].cp_val[k_] = lv_.cp_val[k_]; VU[1].cp_cnt[k_] = lv_.cp_cnt[k_]; } \
     } while (0)
+extern const u8 *vu1_rec_ok;   /* vu.c: pairs where the running compiled code may be entered (run start, JR/JALR) */
 void vu_rec_fallback(vu_t *v, u32 next, int ea, int bp, u32 bt);
 void vu_rec_new_entry(vu_t *v, u32 pc);
 typedef struct { int ea, bp; u32 bt, next; u64 guard; } vu_rs;   /* pipeline state between chunks */
