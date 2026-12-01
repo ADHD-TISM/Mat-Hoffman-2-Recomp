@@ -598,7 +598,14 @@ static GLuint depth_for(target *t, u32 zbp) {
     for (int i = 0; i < 16; i++) if (zt[i].used && zt[i].zbp == zbp && zt[i].w == t->w) return zt[i].tex;
     int k = 0;
     for (int i = 0; i < 16; i++) if (!zt[i].used) { k = i; break; }
-    if (zt[k].used) glDeleteTextures(1, &zt[k].tex);
+    if (zt[k].used) {
+        /* All 16 slots in use: slot 0 goes. Targets that had its texture attached must
+           forget it. The driver may give the new texture the same name, and a stale
+           name would make them look like sharers of the new Z buffer (gsgl_sync_z,
+           gsgl_vram_written). gsgl_flush attaches a Z texture again when they draw. */
+        for (int i = 0; i < NT; i++) if (tg[i].used && tg[i].ztex == zt[k].tex) { tg[i].ztex = 0; tg[i].zbp = 0; }
+        glDeleteTextures(1, &zt[k].tex);
+    }
     zt[k].used = 1; zt[k].zbp = zbp; zt[k].w = t->w; memset(zt[k].local, 0, sizeof zt[k].local);
     zt[k].tex = new_tex(t->w * S, TH * S, GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_FLOAT);
     /* clear it */

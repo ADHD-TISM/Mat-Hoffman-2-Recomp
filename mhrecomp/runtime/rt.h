@@ -45,7 +45,7 @@ int  sif_set_dma(u32 list, int n);
 int  sif_dma_stat(int id);
 void sif_poll(void);          /* deliver pending IOP->EE packets */
 int kernel_sif0_busy(void);   /* kernel.c: the EE's SIF0 handlers run or are due */
-void cdvd_layout(FILE *f, int *size, int *off);   /* cdvd.c: sector size and data offset of a disc image */
+void cdvd_layout(FILE *f, int *size, int *off);   /* cdvd.c: sector size and data offset of a disc image; exits if it is not one */
 extern u8 iop_ram[2 << 20];
 
 /* gs.c */

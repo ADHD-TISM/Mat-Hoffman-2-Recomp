@@ -22,7 +22,8 @@ extern int g_log_sys;
 static FILE *img;
 static int sec_size = 2048, sec_off = 0;
 
-/* Sector size and data offset of an open disc image (also used by iop.c). */
+/* Sector size and data offset of an open disc image (also used by iop.c).
+ * Ends the run if the file has no ISO 9660 volume descriptor. */
 void cdvd_layout(FILE *f, int *size, int *off) {
     /* The volume descriptor at sector 16 starts with 1, "CD001". Look for it at the
        three places it can sit: a plain image, a raw MODE2 image (24 bytes of sync,
