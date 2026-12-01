@@ -34,6 +34,7 @@ def imm11(w):
 def reachable(code, entries):
     npairs = len(code) // 8
     seen = set()
+    tail = set()        # pairs that run once after an E bit: live, but not walked from there
     work = [e & 0x3ff8 for e in entries]
     while work:
         pc = work.pop()
@@ -43,7 +44,7 @@ def reachable(code, entries):
             hi = int.from_bytes(code[pc + 4:pc + 8], 'little')
             nxt = (pc + 8) & 0x3ff8
             if hi & 0x40000000:          # E bit: the next pair runs, then stop
-                seen.add(nxt)
+                tail.add(nxt)            # (if a jump or an entry also reaches it, it is walked then)
                 break
             if not hi & 0x80000000:
                 op = lo >> 25
@@ -55,7 +56,7 @@ def reachable(code, entries):
                     work.append(nxt)
                     break
             pc = nxt
-    return seen
+    return seen | tail
 
 # ---- MAC/status flag liveness ------------------------------------------------
 # An upper op's flag update is only needed if some path reaches a flag read
@@ -302,8 +303,19 @@ for path in snaps:
     order = sorted(live)
     chunks = [order[i:i + CHUNK] for i in range(0, len(order), CHUNK)]
     owner = {}
+    def w2(p): return int.from_bytes(code[p:p + 4], 'little'), int.from_bytes(code[p + 4:p + 8], 'little')
     for e in sorted({x & 0x3ff8 for x in entries}):
         le = reachable(code, [e])
+        # A closure is only listed if control cannot leave it unseen:
+        # - no branch in a branch delay slot (a JR there has an unguarded target, and the
+        #   analyses above give up on such code);
+        # - every pair a guarded JR or a run may enter (U inside the closure) stays inside
+        #   it with all it can reach.
+        # Otherwise only the whole snapshot runs compiled (its own table covers it).
+        if any(is_branch(*w2(p)) and is_branch(*w2((p - 8) & 0x3ff8)) for p in le) or \
+           not reachable(code, sorted(U & le)) <= le:
+            print(f'{h}: entry {e:04x}: closure not listed (control can leave it)')
+            continue
         rg = closure_ranges(le)
         key = (e,) + closure_hash(code, rg)
         if key not in closures: closures[key] = (fn, rg, sorted(U & le))

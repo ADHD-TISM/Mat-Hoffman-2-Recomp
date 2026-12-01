@@ -64,9 +64,10 @@ void vu_xgkick(vu_t *v, u32 addr) {
 
 /* ---- VU1 code snapshots ---------------------------------------------------------------
  * MPG writes that change VU1 micro memory bump vu1_code_gen (vif.c). The code
- * is then hashed again; VU_RECORD=<dir> writes each new snapshot there as
- * vu1_<hash>.bin plus the entry points used (vu1_<hash>.pcs) for the VU1
- * recompiler (tools/recomp_vu.py). */
+ * is then hashed again. VU_RECORD=<dir> writes a snapshot there when a run
+ * from it had no compiled code: vu1_<hash>.bin plus the entries that missed
+ * (vu1_<hash>.pcs), for the VU1 recompiler (tools/recomp_vu.py). The .pcs
+ * holds this run's misses only: merge it into gen_vu, do not copy over. */
 u32 vu1_code_gen = 1;
 static u32 seen_gen;
 u64 vu1_code_hash;
@@ -92,6 +93,9 @@ static void vu1_code_check(void) {
     for (int i = 0; i < nsnaps; i++) if (snaps[i].hash == vu1_code_hash) cur_snap = &snaps[i];
     if (!cur_snap && nsnaps < 256) {
         cur_snap = &snaps[nsnaps++]; cur_snap->hash = vu1_code_hash; cur_snap->npcs = 0; cur_snap->written = 0;
+    } else if (!cur_snap && rec_dir) {
+        static int told;
+        if (!told++) LOG("vu: VU_RECORD: more than 256 VU1 memory images in this run, later ones are not recorded\n");
     }
 }
 
@@ -176,6 +180,12 @@ static void clo_hash(const u16 *r, int nr, u64 *o1, u64 *o2) {
 static int clo_find(u32 pc) {
     u32 e = pc & 0x3ff8;
     u32 k = ((u32)(vu1_code_hash ^ (vu1_code_hash >> 32)) * 0x9e3779b1u + e) & 4095;
+    static int clo_used;
+    if (clo_used >= 3072) {     /* three quarters full: start over (the entries are only a cache) */
+        static int told;
+        if (!told++) LOG("vu: closure cache emptied after %d (memory image, entry) cases\n", clo_used);
+        memset(clo_cache, 0, sizeof clo_cache); clo_used = 0;
+    }
     for (int n = 0; n < 4096; n++, k = (k + 1) & 4095) {
         clo_slot *c = &clo_cache[k];
         if (c->used) {
@@ -189,9 +199,10 @@ static int clo_find(u32 pc) {
             if (h1 == vu1_clo_table[i].h1 && h2 == vu1_clo_table[i].h2) found = i;
         }
         c->used = 1; c->hash = vu1_code_hash; c->entry = (u16)e; c->clo = (s16)found;
+        clo_used++;
         return found;
     }
-    return -1;      /* cache full: interpret */
+    return -1;      /* not reached: the cache is emptied before it fills */
 }
 
 /* the closure's entry table, one byte per pair as the generated code reads it */
@@ -337,7 +348,7 @@ void vu_stats(void) {
         (unsigned long long)VU[0].pairs, (unsigned long long)VU[1].runs, (unsigned long long)VU[1].pairs);
     LOG("vu: vu1 %llu recompiled runs, %llu checked, %llu mismatches\n", (unsigned long long)n_rec_runs,
         (unsigned long long)n_check_runs, (unsigned long long)n_check_bad);
-    LOG("vu: vu1 %llu of the recompiled runs matched by closure (memory image not recorded), %llu runs interpreted\n",
+    LOG("vu: vu1 %llu of the recompiled runs matched by closure (image or entry not recorded), %llu runs interpreted\n",
         (unsigned long long)n_clo_runs, (unsigned long long)n_miss_runs);
     if (n_rec_fallback) LOG("vu: vu1 %llu jumps to pairs that were not recompiled (interpreted)\n", (unsigned long long)n_rec_fallback);
 }

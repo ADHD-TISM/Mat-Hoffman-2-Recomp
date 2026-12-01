@@ -78,7 +78,9 @@ reaches the main menu by ~2300.
   wedges). MAC/status flags still have no latency.
 - iop.c: IOP heap with real frees (first fit); PS2SOUND reallocates its
   stream buffers per level.
-- VU1 recompile: `VU_RECORD=<abs dir>` run, copy to gen_vu/, add 0580 to every
+- VU1 recompile: `VU_RECORD=<abs dir>` run, merge into gen_vu/ (new .bin and
+  .pcs are copied, entries of a known .pcs are added to it, never replaced:
+  the recorder lists only the entries that missed), add 0580 to every
   .pcs (a JR target the recorder does not see), `python -I tools/recomp_vu.py
   gen_vu/vu1_rec.h gen_vu/vu1_*.bin`, build (vu.c ~3 min). Other levels will
   bring new programs ("not recompiled, interpreting" in the log): record again.

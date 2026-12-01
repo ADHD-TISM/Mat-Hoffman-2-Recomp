@@ -387,7 +387,7 @@ static target tg[NT];
  * transfer), not by a draw: gsgl_sync_z must not replace it with GPU depth */
 typedef struct { int used; u32 zbp, w; GLuint tex; u64 stamp; u8 local[2048]; } ztarget;
 #ifndef ZT_N
-#define ZT_N 16     /* Z buffers kept at once (build with -DZT_N=2 to test the recycling in depth_for) */
+#define ZT_N 16     /* Z buffers kept at once (build with -DZT_N=1 to test the recycling in depth_for) */
 #endif
 static ztarget zt[ZT_N];
 static u64 zt_clock;   /* counts depth_for calls: zt[].stamp = last use, the oldest slot is recycled */

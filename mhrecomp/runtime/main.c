@@ -305,7 +305,7 @@ int main(int argc, char **argv) {
     }
     setvbuf(stderr, NULL, _IONBF, 0);
     atexit(on_exit_report);
-    if (getenv("MC_READONLY")) mc_lock("MC_READONLY is set");   /* start-up only: test switch for the card write protection */
+    { const char *ro = getenv("MC_READONLY"); if (ro && *ro && *ro != '0') mc_lock("MC_READONLY is set"); }   /* start-up only: test switch for the card write protection */
     { void prof_init(void); prof_init(); }
     watch_setup();
     if (!SetCurrentDirectoryA(disc)) { LOG("cannot enter disc folder %s\n", disc); return 1; }
