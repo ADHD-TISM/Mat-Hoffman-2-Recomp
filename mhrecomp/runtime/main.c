@@ -223,6 +223,9 @@ static void select_test_level(u32 game) {
         mw32(game + 0x48, test_tracks[test_level_index].id);
         LOG("test level: %s (ID %u)\n", test_tracks[test_level_index].name,
             (unsigned)test_tracks[test_level_index].id);
+        /* IDs past the eight Session slots index the game's 8-entry result, fame and
+           unlock tables out of range: nothing from this run may reach a save file */
+        if (test_tracks[test_level_index].id >= 8) mc_lock("test level outside the game's eight Session slots");
     } else
         LOG("test level: picker closed, call from %08x not handled\n", ra);
     close_test_levels();
@@ -302,6 +305,7 @@ int main(int argc, char **argv) {
     }
     setvbuf(stderr, NULL, _IONBF, 0);
     atexit(on_exit_report);
+    if (getenv("MC_READONLY")) mc_lock("MC_READONLY is set");   /* start-up only: test switch for the card write protection */
     { void prof_init(void); prof_init(); }
     watch_setup();
     if (!SetCurrentDirectoryA(disc)) { LOG("cannot enter disc folder %s\n", disc); return 1; }

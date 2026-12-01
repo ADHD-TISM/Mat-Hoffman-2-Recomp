@@ -208,8 +208,25 @@ static void log_call(u32 fn, const u8 *b, int r) {
     else LOG("mc: fn %u %08x %08x %08x %08x -> %d\n", fn, rd(b, 0), rd(b, 12), rd(b, 16), rd(b, 20), r);
 }
 
+/* Write protection for the rest of the run (main.c: the MH2_UNLOCK picker loaded a
+ * level past the game's eight Session slots, so its result tables may be wrong).
+ * Every call that would change the card answers "access denied"; reads still work. */
+static int mc_locked;
+void mc_lock(const char *why) {
+    if (!mc_locked) LOG("mc: card write-protected until the game is closed (%s)\n", why);
+    mc_locked = 1;
+}
+
 void mc_rpc(u32 fn, u8 *b) {
     int r = 0;
+    if (mc_locked && ((fn == 2 && ((rd(b, 8) & 3) != 1 || (rd(b, 8) & 0x640))) || fn == 6 || fn == 14 || fn == 15 || fn == 16 || fn == 17)) {
+        static int told;
+        if (!told++) LOG("mc: a write to the card was refused (write-protected)\n");
+        r = DENIED;
+        log_call(fn, b, r);
+        wr(b, 0, (u32)r);
+        return;
+    }
     switch (fn) {
     case 254: wr(b, 0, 0); wr(b, 4, 0x20a); wr(b, 8, 0x20e); return;           /* versions: mcserv 2.10, mcman 2.14 */
     case 1: {                                                                  /* GetInfo */

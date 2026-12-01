@@ -385,8 +385,12 @@ typedef struct {
 static target tg[NT];
 /* local[x]: column x of this Z buffer was last written in local memory (a GS
  * transfer), not by a draw: gsgl_sync_z must not replace it with GPU depth */
-typedef struct { int used; u32 zbp, w; GLuint tex; u8 local[2048]; } ztarget;
-static ztarget zt[16];
+typedef struct { int used; u32 zbp, w; GLuint tex; u64 stamp; u8 local[2048]; } ztarget;
+#ifndef ZT_N
+#define ZT_N 16     /* Z buffers kept at once (build with -DZT_N=2 to test the recycling in depth_for) */
+#endif
+static ztarget zt[ZT_N];
+static u64 zt_clock;   /* counts depth_for calls: zt[].stamp = last use, the oldest slot is recycled */
 
 static int compat(u32 a, u32 b) {
     if ((a == PSMCT32 || a == PSMCT24) && (b == PSMCT32 || b == PSMCT24)) return 1;
@@ -595,18 +599,27 @@ static void target_grow(target *t, u32 rows) {
 }
 
 static GLuint depth_for(target *t, u32 zbp) {
-    for (int i = 0; i < 16; i++) if (zt[i].used && zt[i].zbp == zbp && zt[i].w == t->w) return zt[i].tex;
+    zt_clock++;
+    for (int i = 0; i < ZT_N; i++) if (zt[i].used && zt[i].zbp == zbp && zt[i].w == t->w) { zt[i].stamp = zt_clock; return zt[i].tex; }
     int k = 0;
-    for (int i = 0; i < 16; i++) if (!zt[i].used) { k = i; break; }
+    for (int i = 1; i < ZT_N; i++) if (zt[k].used && (!zt[i].used || zt[i].stamp < zt[k].stamp)) k = i;   /* a free slot, else the one used longest ago */
     if (zt[k].used) {
-        /* All 16 slots in use: slot 0 goes. Targets that had its texture attached must
-           forget it. The driver may give the new texture the same name, and a stale
-           name would make them look like sharers of the new Z buffer (gsgl_sync_z,
-           gsgl_vram_written). gsgl_flush attaches a Z texture again when they draw. */
-        for (int i = 0; i < NT; i++) if (tg[i].used && tg[i].ztex == zt[k].tex) { tg[i].ztex = 0; tg[i].zbp = 0; }
+        /* All slots in use: the one used longest ago goes. Targets that had its texture
+           attached must forget it. The driver may give the new texture the same name,
+           and a stale name would make them look like sharers of the new Z buffer
+           (gsgl_sync_z, gsgl_vram_written). They also let go of it here: a texture
+           deleted while attached to a framebuffer that is not bound keeps its storage.
+           gsgl_flush attaches a Z texture again when they draw. */
+        static int told;
+        if (!told++) LOG("gs: more than %d Z buffers in use, recycling the oldest (zbp %x)\n", ZT_N, zt[k].zbp);
+        for (int i = 0; i < NT; i++) if (tg[i].used && tg[i].ztex == zt[k].tex) {
+            glBindFramebuffer(GL_FRAMEBUFFER, tg[i].fbo);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
+            tg[i].ztex = 0; tg[i].zbp = 0;
+        }
         glDeleteTextures(1, &zt[k].tex);
     }
-    zt[k].used = 1; zt[k].zbp = zbp; zt[k].w = t->w; memset(zt[k].local, 0, sizeof zt[k].local);
+    zt[k].used = 1; zt[k].zbp = zbp; zt[k].w = t->w; zt[k].stamp = zt_clock; memset(zt[k].local, 0, sizeof zt[k].local);
     zt[k].tex = new_tex(t->w * S, TH * S, GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_FLOAT);
     /* clear it */
     glBindFramebuffer(GL_FRAMEBUFFER, t->fbo);
@@ -968,7 +981,7 @@ void gsgl_flush(void) {
         glDepthFunc(zfunc(st.ztst));
         glDepthMask(!st.zmsk);
         if (!st.zmsk)   /* this draw writes depth: the GPU copy is the newer one in the scissor columns */
-            for (int i = 0; i < 16; i++) if (zt[i].used && zt[i].tex == z) {
+            for (int i = 0; i < ZT_N; i++) if (zt[i].used && zt[i].tex == z) {
                 u32 x1 = st.scx1 < 2047 ? st.scx1 : 2047;
                 if (st.scx0 <= x1) memset(zt[i].local + st.scx0, 0, x1 - st.scx0 + 1);
             }
@@ -1199,7 +1212,7 @@ void gsgl_sync_z(u32 zbp, u32 zbw, u32 zpsm, u32 x, u32 y, u32 w, u32 h) {
     target *t = 0; ztarget *z = 0;
     for (int i = 0; i < NT && !t; i++) if (tg[i].used && tg[i].ztex && tg[i].zbp == zbp && tg[i].w == zbw * 64) t = &tg[i];
     if (!t) return;
-    for (int i = 0; i < 16; i++) if (zt[i].used && zt[i].tex == t->ztex) z = &zt[i];
+    for (int i = 0; i < ZT_N; i++) if (zt[i].used && zt[i].tex == t->ztex) z = &zt[i];
     /* rows drawn: the most of any target that shares this Z texture (as in gsgl_vram_written) */
     u32 hm = 0;
     for (int k = 0; k < NT; k++) if (tg[k].used && tg[k].ztex == t->ztex && tg[k].hmax > hm) hm = tg[k].hmax;
@@ -1244,7 +1257,7 @@ void gsgl_vram_written(u32 psm, u32 bp, u32 bw, u32 x, u32 y, u32 w, u32 h) {
          * kept. The buffer's extent is the rows its render target has (hmax), in
          * 64x32-pixel pages of 32 blocks, not the whole allocated height. */
         gs_rect_blocks(psm, bp, bw, x, y, w, h, &wb0, &wb1);
-        for (int i = 0; i < 16; i++) {
+        for (int i = 0; i < ZT_N; i++) {
             if (!zt[i].used) continue;
             if (is_z_psm(psm) && zt[i].zbp == bp && zt[i].w == bw * 64) {
                 if (x < 2048) memset(zt[i].local + x, 1, x + w > 2048 ? 2048 - x : w);
@@ -1362,7 +1375,7 @@ void gsgl_present_rect(u32 fbp, u32 fbw, u32 psm, u32 dbx, u32 dby, u32 w, u32 h
 static void apply_scale(int s) {
     gsgl_flush();
     for (int i = 0; i < NT; i++) if (tg[i].used) { target_download(&tg[i]); target_free(&tg[i]); }
-    for (int i = 0; i < 16; i++) if (zt[i].used) { glDeleteTextures(1, &zt[i].tex); memset(&zt[i], 0, sizeof zt[i]); }
+    for (int i = 0; i < ZT_N; i++) if (zt[i].used) { glDeleteTextures(1, &zt[i].tex); memset(&zt[i], 0, sizeof zt[i]); }
     LOG("gs: 3D resolution %dx -> %dx\n", S, s);
     S = s;
 }
