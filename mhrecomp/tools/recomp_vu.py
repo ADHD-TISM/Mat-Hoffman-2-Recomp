@@ -91,12 +91,16 @@ def lower_reads_flags(lo, hi):
 
 def flag_liveness(code, live, enter):
     """returns the set of pairs whose upper flag update must be kept.
-    enter: pairs a run or a JR/JALR may start at (clamp_analysis U)."""
+    enter: clamp_analysis U, every pair entered other than by fall-through, by a
+    static branch or as a delay slot (run entries, JR/JALR landing points, return
+    points, pairs no edge reaches)."""
     def w(p, k): return int.from_bytes(code[p + 4 * k:p + 4 * k + 4], 'little')
     def br(p): return is_branch(w(p, 0), w(p, 1))
-    # A branch in a branch delay slot is not modelled here (the second delay slot is the
-    # first branch's target): keep every update, as clamp_analysis skips no clamp.
-    if any(br(p) and br((p - 8) & 0x3ff8) for p in live): return set(live)
+    # Not modelled here: a branch in a branch delay slot (the second delay slot is the
+    # first branch's target) and an E bit in a branch delay slot (the run ends after the
+    # branch target, which this would not count as a read). Keep every update then, as
+    # clamp_analysis skips no clamp and plain_pairs makes no pair plain.
+    if any(br((p - 8) & 0x3ff8) and (br(p) or w(p, 1) & 0x40000000) for p in live): return set(live)
     # Pairs that can be reached by a jump. Such a pair in a B/BAL delay slot is then not
     # running as the delay slot: it falls through to p + 8, so that edge must stay.
     jumped = set(enter)
