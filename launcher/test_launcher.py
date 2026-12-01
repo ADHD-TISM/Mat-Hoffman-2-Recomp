@@ -5,6 +5,7 @@
 import importlib.util
 import os
 import shutil
+import struct
 import sys
 import tempfile
 import zipfile
@@ -186,6 +187,137 @@ def test_disc_folder_new_name_wins(d):
     os.makedirs(os.path.join(d, "Mat Hoffman 2"))
     os.makedirs(os.path.join(d, bl.DISC_DIR))
     check(os.path.basename(bl.Paths(d).discdir) == bl.DISC_DIR, "both folders: the new one")
+
+
+def test_replace_dir_restores_the_backup_of_an_interrupted_swap(d):
+    # an earlier update moved final to .old and stopped: .old is the only copy and must survive a retry
+    final, tmp = os.path.join(d, "final"), os.path.join(d, "tmp")      # tmp is gone (the retry cannot promote it)
+    os.makedirs(final + ".old"); open(os.path.join(final + ".old", "old.txt"), "w").close()
+    try:
+        bl.replace_dir(tmp, final)
+    except OSError:
+        pass
+    else:
+        raise AssertionError("no error for a missing tmp")
+    check(os.listdir(final) == ["old.txt"], "the backup was lost: %r" % os.path.exists(final))
+    # and with a tmp that can be promoted, the retry ends with the new content and no .old
+    os.makedirs(tmp); open(os.path.join(tmp, "new.txt"), "w").close()
+    bl.replace_dir(tmp, final)
+    check(os.listdir(final) == ["new.txt"] and not os.path.exists(final + ".old"), "retry did not finish")
+
+
+def dirrec(name, lba, size):
+    nm = name.encode()
+    n = 33 + len(nm)
+    n += n & 1
+    r = bytearray(n)
+    r[0] = n
+    struct.pack_into("<I", r, 2, lba); struct.pack_into(">I", r, 6, lba)
+    struct.pack_into("<I", r, 10, size); struct.pack_into(">I", r, 14, size)
+    r[32] = len(nm); r[33:33 + len(nm)] = nm
+    return bytes(r)
+
+
+def make_iso(path, boot="SLUS_203.35", sectors=22, extra=0):
+    """A small 2048-byte-sector image: SYSTEM.CNF at 18, the boot file at 19-20, the IOP module at 21."""
+    img = bytearray(22 * 2048)
+    pvd = 16 * 2048
+    img[pvd] = 1; img[pvd + 1:pvd + 6] = b"CD001"
+    struct.pack_into("<I", img, pvd + 158, 17); struct.pack_into("<I", img, pvd + 166, 2048)
+    cnf = ("BOOT2 = cdrom0:\\%s;1\r\nVER = 1.00\r\n" % boot).encode()
+    root = dirrec("SYSTEM.CNF;1", 18, len(cnf)) + dirrec(boot + ";1", 19, 4096) + dirrec("PS2SOUND.IRX;1", 21, 2048)
+    img[17 * 2048:17 * 2048 + len(root)] = root
+    img[18 * 2048:18 * 2048 + len(cnf)] = cnf
+    with open(path, "wb") as f:
+        f.write(img[:sectors * 2048 + extra])
+    return path
+
+
+def test_complete_image_passes_check_disc(d):
+    C = bl.Config(os.path.join(d, "cfg.json"))
+    bl.check_disc(C, make_iso(os.path.join(d, "ok.iso")))
+
+
+def test_truncated_image_is_refused(d):
+    C = bl.Config(os.path.join(d, "cfg.json"))
+    # cut inside the boot file, then inside SYSTEM.CNF: an error each time, never zero-filled data
+    expect_fail(lambda: bl.check_disc(C, make_iso(os.path.join(d, "a.iso"), sectors=20)), "incomplete")
+    expect_fail(lambda: bl.check_disc(C, make_iso(os.path.join(d, "b.iso"), sectors=18)), "incomplete")
+    check(not any("b.iso" in k for k in C.get("ident", {})), "an incomplete image was cached as 'not a game'")
+
+
+def test_short_sector_is_an_error_not_zeros(d):
+    # the sector reader itself: past the end, and a sector cut in the middle
+    whole = make_iso(os.path.join(d, "w.iso"))
+    im = bl.Image(whole)
+    try:
+        check(len(im.sector(21)) == 2048, "a sector inside the image reads whole")
+        expect_fail(lambda: im.sector(22), "ends early")
+    finally:
+        im.close()
+    cut = make_iso(os.path.join(d, "c.iso"), sectors=21, extra=100)     # sector 21 has 100 of its 2048 bytes
+    im = bl.Image(cut)
+    try:
+        expect_fail(lambda: im.sector(21), "ends early")
+    finally:
+        im.close()
+
+
+def test_missing_iop_module_is_refused(d):
+    C = bl.Config(os.path.join(d, "cfg.json"))
+    # SYSTEM.CNF and the boot file are whole; only PS2SOUND.IRX (sector 21) is cut off
+    expect_fail(lambda: bl.check_disc(C, make_iso(os.path.join(d, "m.iso"), sectors=21)), "PS2SOUND.IRX")
+
+
+def test_other_disc_is_refused(d):
+    C = bl.Config(os.path.join(d, "cfg.json"))
+    expect_fail(lambda: bl.check_disc(C, make_iso(os.path.join(d, "o.iso"), boot="SLUS_999.99")), "not")
+
+
+def test_play_checks_the_disc(d):
+    P = bl.Paths(d)
+    C = bl.Config(os.path.join(d, "cfg.json"))
+    os.makedirs(os.path.dirname(P.exe), exist_ok=True); open(P.exe, "wb").close()
+    C.set("disc", make_iso(os.path.join(d, "o.iso"), boot="SLUS_999.99"))
+    real = bl.subprocess.Popen
+    def no_start(*a, **k):
+        raise AssertionError("the game was started with the wrong disc")
+    bl.subprocess.Popen = no_start
+    try:
+        expect_fail(lambda: bl.play(P, C, lambda s: None), "not")
+    finally:
+        bl.subprocess.Popen = real
+
+
+def test_update_does_not_say_up_to_date_when_it_cannot_look(d):
+    P = bl.Paths(d)
+    C = bl.Config(os.path.join(d, "cfg.json"))
+    for n in bl.PROJECT_FILES:
+        os.makedirs(os.path.dirname(os.path.join(P.project, n)), exist_ok=True)
+        open(os.path.join(P.project, n), "w").close()
+    open(os.path.join(P.project, bl.MARKER), "w").close()
+    C.set("tag", "main")
+    msgs = []
+    real_latest, real_fetch = bl.latest_tag, bl.fetch_project_zip
+    def fetched(*a, **k):
+        raise bl.Fail("fetch called")
+    bl.fetch_project_zip = fetched
+    try:
+        # no tags online: Play and Download keep the installed main, Update fetches it again
+        bl.latest_tag = lambda log, strict=False: None
+        check(bl.install_project(P, C, msgs.append) == "main", "plain run should keep main")
+        expect_fail(lambda: bl.install_project(P, C, msgs.append, update=True), "fetch called")
+        # the look-up fails: Update fails, Play and Download go on offline
+        def offline(log, strict=False):
+            if strict:
+                raise bl.Fail("could not look up the newest version (offline)")
+            return None
+        C.set("tag", "v1.0.0")
+        bl.latest_tag = offline
+        check(bl.install_project(P, C, msgs.append) == "v1.0.0", "plain run should work offline")
+        expect_fail(lambda: bl.install_project(P, C, msgs.append, update=True), "could not look up")
+    finally:
+        bl.latest_tag, bl.fetch_project_zip = real_latest, real_fetch
 
 
 def main():

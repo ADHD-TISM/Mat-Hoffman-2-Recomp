@@ -28,6 +28,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -249,6 +250,9 @@ def replace_dir(tmp, final):
     """Swap tmp in for final. final is first moved aside whole, so a failure
     never leaves it half deleted (with its launcher marker gone)."""
     old = final + ".old"
+    if os.path.isdir(old) and not os.path.exists(final):
+        # An earlier update stopped between its two moves: .old is the only copy. Put it back first.
+        rename_dir(old, final)
     shutil.rmtree(old, ignore_errors=True)
     if os.path.exists(old):
         raise Fail("%s is left from an earlier update and cannot be deleted (a file in it is open?). "
@@ -375,8 +379,10 @@ def fetch_project_zip(P, tag, log):
     return z
 
 
-def install_project(P, C, log, force=False):
-    """Download the newest project version unless that one is already installed."""
+def install_project(P, C, log, force=False, update=False):
+    """Download the newest project version unless that one is already installed.
+    update=True is the Update button: a failed look-up is an error then (not "up to date"), and with no
+    version tags online the newest main is fetched again (there is nothing to compare)."""
     if is_working_copy(P):
         log("project: using your own copy in %s (the launcher never replaces it)" % P.project)
         return "local"
@@ -389,9 +395,11 @@ def install_project(P, C, log, force=False):
             return C.get("tag", "local")
         raise Fail("The project is not published online yet, so it cannot be downloaded. "
                    "Put the mhrecomp folder next to the launcher.")
-    tag = latest_tag(log, strict=not (project_ok(P) and C.get("tag")))
+    tag = latest_tag(log, strict=update or not (project_ok(P) and C.get("tag")))
     have = C.get("tag")
-    if project_ok(P) and not force and have and (tag is None or tag == have):
+    if update and tag is None and have:
+        log("the project has no version tags online: fetching the newest main")
+    elif project_ok(P) and not force and have and (tag is None or tag == have):
         log("project is up to date (%s)" % have)
         return have
     z = fetch_project_zip(P, tag, log)
@@ -468,11 +476,16 @@ def resolve_image(path):
     return path
 
 
+class Incomplete(Fail):
+    """The image file ends before the data it describes."""
+
+
 class Image:
     """Reads files from the root directory of a raw 2352-byte-sector .bin or a 2048-byte-sector .iso."""
     def __init__(self, path):
         self.path = resolve_image(path)
         self.f = open(self.path, "rb")
+        self.size = os.fstat(self.f.fileno()).st_size
         # The volume descriptor at sector 16 tells the layout. The file size does not:
         # an .iso of 147 x N sectors divides by 2352 too, and a .bin of 128 x N by 2048.
         self.ss = 0
@@ -492,7 +505,8 @@ class Image:
         self.f.seek(lba * self.ss)
         raw = self.f.read(self.ss)
         if len(raw) < self.ss:
-            return b"\0" * 2048
+            raise Incomplete("%s ends early: the image is incomplete. Copy or dump the disc again."
+                             % os.path.basename(self.path))
         if self.ss == 2048:
             return raw
         return raw[24:24 + 2048] if raw[15] == 2 else raw[16:16 + 2048]
@@ -519,11 +533,19 @@ class Image:
             p += n
         return out
 
-    def read(self, name):
+    def entry(self, name):
+        """(lba, size) of a root file, which must lie wholly inside the image file."""
         ent = self.root().get(name.upper())
         if not ent:
             raise Fail("%s is not on this disc: is it %s (%s)?" % (name, GAME_NAME, GAME_SERIAL))
         lba, size = ent
+        if (lba + (size + 2047) // 2048) * self.ss > self.size:
+            raise Incomplete("%s ends before %s: the image is incomplete. Copy or dump the disc again."
+                             % (os.path.basename(self.path), name))
+        return ent
+
+    def read(self, name):
+        lba, size = self.entry(name)
         return b"".join(self.sector(lba + i) for i in range((size + 2047) // 2048))[:size]
 
 
@@ -543,6 +565,8 @@ def identify(C, path):
             cnf = im.read("SYSTEM.CNF").decode("ascii", "replace")
             m = re.search(r"BOOT2\s*=\s*cdrom0:\\?([^;\s]+)", cnf, re.I)
             cached = m.group(1).upper() if m else ""
+        except Incomplete:
+            raise
         except Fail:
             cached = ""
         finally:
@@ -553,12 +577,25 @@ def identify(C, path):
     return cached
 
 
+_complete = set()   # images (path|size|time stamp) whose needed files were found inside the image file
+
+
 def check_disc(C, path):
     """Raise Fail unless path is this game."""
     have = identify(C, path)
     if have != GAME_EXE:
         raise Fail("this image is %s, not %s (%s)" % (("a disc that boots " + have) if have else "not a PS2 game disc",
                                                      GAME_NAME, GAME_SERIAL))
+    fp = image_fingerprint(path)
+    if fp in _complete:
+        return
+    im = Image(path)            # the files the build reads must all be in the image file
+    try:
+        for name in [GAME_EXE] + [f for f, _n, _a in IOP_MODULES]:
+            im.entry(name)
+    finally:
+        im.close()
+    _complete.add(fp)
 
 
 def find_disc(P, C):
@@ -714,9 +751,19 @@ def _flags(P, src):
 LINK = ["-static", "-Wl,--stack,67108864", "-lwinmm", "-lgdi32", "-luser32", "-lopengl32"]
 
 
+def compiler_id(P):
+    """The compiler's path, size and time stamp: a compiler replaced in place is another compiler."""
+    st = os.stat(P.clang)
+    return "%s|%d|%d" % (P.clang, st.st_size, st.st_mtime_ns)
+
+
 def build_key(P):
     src, hdr = _sources(P)
-    h = hashlib.sha256(b"build1")
+    h = hashlib.sha256(b"build2")
+    # the compiler and the options decide the program as much as the sources do
+    for opts in (compiler_id(P), LINK, _flags(P, os.path.join(P.project, "runtime", "x.c")),
+                 _flags(P, os.path.join(P.gen, "x.c"))):
+        h.update(repr(opts).encode())
     for p in hdr + src:
         h.update(os.path.basename(p).encode())
         h.update(file_bytes(p))
@@ -749,11 +796,12 @@ def compile_game(P, C, log, progress=None):
     env = dict(os.environ)
     env["PATH"] = os.path.dirname(P.clang) + os.pathsep + env.get("PATH", "")
     todo, objs, newkeys = [], [], {}
+    cid = compiler_id(P)
     for p in src:
         tag = os.path.basename(os.path.dirname(p)) + "_" + os.path.basename(p)     # runtime_main.c, gen_code_000.c
         o = os.path.join(P.obj, tag[:-2] + ".o")
         objs.append(o)
-        k = key_of(hh, " ".join(_flags(P, p)), P.clang, file_bytes(p))
+        k = key_of(hh, " ".join(_flags(P, p)), cid, file_bytes(p))
         newkeys[tag] = k
         if not (os.path.isfile(o) and keys.get(tag) == k):
             todo.append((tag, p, o))
@@ -797,14 +845,27 @@ def compile_game(P, C, log, progress=None):
         json.dump(newkeys, f)
     log("linking")
     os.makedirs(P.game, exist_ok=True)
-    tmp = P.exe + ".new"
-    run([P.clang] + objs + ["-o", tmp] + LINK, log, cwd=P.root, env=env)
+    elf = os.path.join(P.game, GAME_EXE)
+    # The runtime loads the ELF at start. Copy it to a temp file of its own first, so a missing source or a full
+    # disk stops the build before the program is replaced, and only that temp file is ever removed.
+    fd, elf_tmp = tempfile.mkstemp(prefix=GAME_EXE + ".", suffix=".tmp", dir=P.game)
     try:
-        os.replace(tmp, P.exe)
-    except OSError:
-        os.remove(tmp)
-        raise Fail("%s is in use: close the game and build again" % EXE_FILE)
-    shutil.copyfile(os.path.join(P.discfiles, GAME_EXE), os.path.join(P.game, GAME_EXE))   # the runtime loads it at start
+        with os.fdopen(fd, "wb") as out, open(os.path.join(P.discfiles, GAME_EXE), "rb") as srcf:
+            shutil.copyfileobj(srcf, out, 1 << 20)
+        C.set("build_key", None)    # not a finished build until the last step below
+        tmp = P.exe + ".new"
+        run([P.clang] + objs + ["-o", tmp] + LINK, log, cwd=P.root, env=env)
+        try:
+            os.replace(tmp, P.exe)
+        except OSError:
+            os.remove(tmp)
+            raise Fail("%s is in use: close the game and build again" % EXE_FILE)
+        os.replace(elf_tmp, elf)
+    finally:
+        try:
+            os.remove(elf_tmp)
+        except OSError:
+            pass
     if not os.path.isfile(P.ini):
         with open(P.ini, "w", encoding="utf-8", newline="\n") as f:
             f.write(default_ini_text())
@@ -961,6 +1022,7 @@ def play(P, C, log):
     if not disc:
         raise Fail("choose your game image first (Build tab)")
     image = resolve_image(disc)
+    check_disc(C, disc)
     args = [P.exe, "--image", os.path.abspath(image)]
     for f, _ in DEBUG_FLAGS:
         if f in C.get("debug_flags", []):
@@ -1062,7 +1124,7 @@ def cli(argv):
             install_toolchain(P, log)
             install_project(P, C, log)
         elif what == "update":
-            install_project(P, C, log)
+            install_project(P, C, log, update=True)
         elif what == "update-launcher":
             update_launcher(P, C, log)
         elif what == "build":
@@ -1447,7 +1509,7 @@ def gui(root_dir, notice=None):
     play_btn.configure(command=do_play)
     build_btn.configure(command=do_build)
     dl_btn.configure(command=do_download)
-    up_btn.configure(command=lambda: work(lambda: install_project(P, C, log), "Project check finished."))
+    up_btn.configure(command=lambda: work(lambda: install_project(P, C, log, update=True), "Project check finished."))
     ul_btn.configure(command=lambda: work(lambda: update_launcher(P, C, log), "Launcher check finished."))
 
     def check_updates():
@@ -1498,11 +1560,27 @@ def gui(root_dir, notice=None):
     return 0
 
 
+def attach_console():
+    """The packaged launcher has no console of its own: the one it was started from as a file, or None."""
+    try:
+        import ctypes
+        if ctypes.windll.kernel32.AttachConsole(-1):     # ATTACH_PARENT_PROCESS
+            return open("CONOUT$", "w", encoding="utf-8", errors="replace")
+    except (AttributeError, OSError, ImportError):
+        pass
+    return None
+
+
 def main(argv):
-    if sys.stdout is None:          # packaged without a console window
-        sys.stdout = sys.stderr = open(os.devnull, "w")
     cmds = {"status", "download", "update", "build", "play", "update-launcher", "-h", "--help", "help"}
-    if any(a in cmds for a in argv):
+    is_cli = any(a in cmds for a in argv)
+    if sys.stdout is None or sys.stderr is None:    # packaged without a console window
+        fallback = (attach_console() if is_cli else None) or open(os.devnull, "w")
+        if sys.stdout is None:
+            sys.stdout = fallback
+        if sys.stderr is None:
+            sys.stderr = fallback
+    if is_cli:
         return cli(argv)
     root = argv[argv.index("--root") + 1] if "--root" in argv and argv.index("--root") + 1 < len(argv) else None
     disc = argv[argv.index("--disc") + 1] if "--disc" in argv and argv.index("--disc") + 1 < len(argv) else None
