@@ -23,4 +23,5 @@
 /launcher/*
 !/launcher/mh2launcher.py
 !/launcher/build_exe.sh
+!/launcher/build_bootloader.sh
 !/launcher/test_launcher.py

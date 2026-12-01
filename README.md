@@ -51,8 +51,10 @@ copy of this repository: it then uses the `mhrecomp` folder next to it.
 
 1. Clone or download this repository.
 2. Build the launcher: `sh launcher/build_exe.sh`. It writes
-   `Mat Hoffman's Pro BMX 2 Launcher.exe` to the repository folder. You can
-   also run `python launcher/mh2launcher.py` directly.
+   `Mat Hoffman's Pro BMX 2 Launcher.exe` and a folder called `_internal`
+   to the repository folder. Keep the two together: the program needs the
+   folder next to it. You can also run `python launcher/mh2launcher.py`
+   directly.
 3. Start the launcher once. It creates a folder called
    `Mat Hoffman's Pro BMX 2` in the repository folder. Copy your disc image
    into that folder, or choose it on the **Build** tab.
@@ -134,7 +136,12 @@ The launcher does all of this for you. To work on the code directly:
 - `mhrecomp/NOTES.md` holds the research notes, test routes and current state.
 - The launcher's source is `launcher/mh2launcher.py`
   (`python launcher/mh2launcher.py --help`). `launcher/build_exe.sh` builds
-  `Mat Hoffman's Pro BMX 2 Launcher.exe` with PyInstaller.
+  `Mat Hoffman's Pro BMX 2 Launcher.exe` and its `_internal` folder with
+  PyInstaller (one-folder mode: virus scanners flag a one-file program more
+  often). For fewer false alarms still, build PyInstaller's bootloader from
+  source first with `sh launcher/build_bootloader.sh` (needs MinGW-w64 gcc;
+  it downloads the PyInstaller source package from PyPI) and pass its folder:
+  `PYI_SRC=build/pyinstaller-src/pyinstaller-6.22.3 sh launcher/build_exe.sh`.
 
 Never commit game data: no disc images, extracted files or generated code.
 The `.gitignore` only lets source files in.

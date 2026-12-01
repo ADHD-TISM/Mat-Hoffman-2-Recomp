@@ -1,10 +1,40 @@
 #!/bin/sh
-# Build the one-file launcher exe and put it in the repository folder:
-#   Mat Hoffman's Pro BMX 2 Launcher.exe
-# Needs Python 3 with Tk and PyInstaller (python -m pip install pyinstaller).
+# Build the launcher: "Mat Hoffman's Pro BMX 2 Launcher.exe" with its _internal folder (Python and the packed
+# files), both put in the repository folder. The program needs _internal next to it.
+# One-folder mode, not one-file: a one-file program unpacks itself to a temporary folder at every start, which
+# virus scanners read as a dropper (VirusTotal 2026-12-01: 7 of 69 engines flagged the one-file build).
+# Needs Python 3 with Tk and PyInstaller 6 or later (python -m pip install pyinstaller).
+# DIST=<folder> puts the program there instead of the repository folder.
+# PYI_SRC=<a PyInstaller source tree> builds with that PyInstaller and its bootloader, built from source by
+# launcher/build_bootloader.sh (fewer false alarms from virus scanners than the prebuilt one). Without it, the
+# installed PyInstaller is used. It replaces any PYTHONPATH.
 set -e
-cd "$(dirname "$0")"
-${PYTHON:-python} -m PyInstaller --onefile --windowed --noconfirm --clean --name "Mat Hoffman's Pro BMX 2 Launcher" \
-  --distpath dist --workpath ../work/launcher_pyi --specpath ../work/launcher_pyi mh2launcher.py
-cp "dist/Mat Hoffman's Pro BMX 2 Launcher.exe" ..
-echo "built $(cd .. && pwd)/Mat Hoffman's Pro BMX 2 Launcher.exe"
+if [ -n "$PYI_SRC" ]; then
+    SRC_DIR=$(CDPATH= cd -- "$PYI_SRC" 2>/dev/null && pwd) || { echo "no folder $PYI_SRC" >&2; exit 2; }
+    PYI_SRC=$SRC_DIR   # absolute: the build below runs from another folder
+    [ -f "$PYI_SRC/PyInstaller/bootloader/Windows-64bit-intel/runw.exe" ] || { echo "no bootloader in $PYI_SRC (run launcher/build_bootloader.sh)" >&2; exit 2; }
+    PYTHONPATH=$(cygpath -w "$PYI_SRC" 2>/dev/null || echo "$PYI_SRC")
+    export PYTHONPATH
+    # fail rather than quietly build with the installed PyInstaller and its prebuilt bootloader
+    ${PYTHON:-python} -c 'import os, sys, PyInstaller; sys.exit(not os.path.samefile(os.path.dirname(PyInstaller.__file__), os.path.join(sys.argv[1], "PyInstaller")))' "$PYTHONPATH" \
+      || { echo "PyInstaller is not taken from $PYI_SRC" >&2; exit 2; }
+fi
+HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+OUT=${DIST:-$HERE/..}
+mkdir -p "$OUT"
+OUT=$(CDPATH= cd -- "$OUT" && pwd)
+cd "$HERE"
+WORK=../work/launcher_pyi
+mkdir -p "$WORK"
+WORK=$(CDPATH= cd -- "$WORK" && pwd)
+PROG="Mat Hoffman's Pro BMX 2 Launcher"
+rm -rf "$WORK/onedir"
+# PyInstaller is a Windows program: give it Windows paths (Git Bash does not convert a path with ' or ( in it)
+WWORK=$(cygpath -w "$WORK" 2>/dev/null || echo "$WORK")
+${PYTHON:-python} -m PyInstaller --onedir --windowed --noconfirm --clean --name "$PROG" \
+  --distpath "$WWORK/onedir" --workpath "$WWORK" --specpath "$WWORK" mh2launcher.py
+# PyInstaller makes <dist>/<name>/<name>.exe + _internal; put both at the top of OUT, replacing an older build
+[ -f "$WORK/onedir/$PROG/$PROG.exe" ] && [ -d "$WORK/onedir/$PROG/_internal" ] || { echo "PyInstaller made no $PROG.exe with _internal" >&2; exit 2; }
+rm -rf "$OUT/_internal" "$OUT/$PROG.exe"
+mv "$WORK/onedir/$PROG/$PROG.exe" "$WORK/onedir/$PROG/_internal" "$OUT/"
+echo "built $OUT/$PROG.exe with _internal"

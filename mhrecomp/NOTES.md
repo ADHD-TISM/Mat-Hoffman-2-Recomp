@@ -520,3 +520,20 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   look at the error of these calls); only the log says the write was refused.
 - A Session run does not write to the card at all (14,000 frames, 0 writes).
 
+## Launcher exe and virus scanners (2026-12-01)
+- VirusTotal, launcher exe only (never upload game/mh2.exe: it holds game code).
+  One-file build with PyInstaller's prebuilt bootloader: 7 of 69 engines (APEX,
+  Bkav, Cylance, DeepInstinct, Microsoft Wacapew.C!ml, SentinelOne, Skyhigh).
+  One-folder build with the bootloader built from source: 3 of 65 (Bkav,
+  Panda, Skyhigh); Microsoft no longer flags it.
+- build_exe.sh now builds one-folder (exe + _internal in the repository folder)
+  and takes PYI_SRC; build_bootloader.sh is the BMX 2 project's script. The
+  scan used the bootloader tree already built there (PyInstaller 6.22.3);
+  build_bootloader.sh itself was not run in this project.
+- Git Bash does not convert a path with ' or ( in it for a Windows program:
+  build_exe.sh passes PyInstaller cygpath -w paths. Without that the build
+  went to C:/c/Users/... and the script found no program.
+- Checked: the built exe answers `status` with exit code 0 and opens and
+  closes its window. Not checked: a full Build from the packed exe (it
+  downloads its own Python and compiler).
+
