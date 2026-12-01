@@ -445,3 +445,7 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   a raw MODE2 copy of the disc with 128 x 17,313 sectors did not boot on the
   old build (47 frames) and now reaches the menu with the same picture and the
   same VU1 run count as the .iso.
+- An image with no volume descriptor: the runtime exits with "is not a game
+  disc image" (it used to guess from the size and fail later); the launcher
+  refuses it too. gsgl_sync_z reads the rows drawn by any target that shares
+  the Z texture, the same rule as gsgl_vram_written.

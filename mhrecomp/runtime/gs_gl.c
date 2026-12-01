@@ -1193,13 +1193,16 @@ void gsgl_sync_z(u32 zbp, u32 zbw, u32 zpsm, u32 x, u32 y, u32 w, u32 h) {
     for (int i = 0; i < NT && !t; i++) if (tg[i].used && tg[i].ztex && tg[i].zbp == zbp && tg[i].w == zbw * 64) t = &tg[i];
     if (!t) return;
     for (int i = 0; i < 16; i++) if (zt[i].used && zt[i].tex == t->ztex) z = &zt[i];
-    if (!z || y >= t->hmax || x >= 2048) return;   /* rows past hmax were never drawn */
+    /* rows drawn: the most of any target that shares this Z texture (as in gsgl_vram_written) */
+    u32 hm = 0;
+    for (int k = 0; k < NT; k++) if (tg[k].used && tg[k].ztex == t->ztex && tg[k].hmax > hm) hm = tg[k].hmax;
+    if (!z || y >= hm || x >= 2048) return;   /* rows past that were never drawn */
     if (x + w > t->w) w = x < t->w ? t->w - x : 0;
     if (x + w > 2048) w = 2048 - x;   /* GS coordinates end at 2047; local[] has 2048 columns */
     /* Depth is kept in render-target rows. A draw into a frame buffer that starts
      * below its target's first row (yoff > 0 in gsgl_flush) has its depth yoff rows
      * lower than this reads. Not handled: no transfer source seen so far needs it. */
-    if (y + h > t->hmax) h = t->hmax - y;
+    if (y + h > hm) h = hm - y;
     glBindFramebuffer(GL_READ_FRAMEBUFFER, t->fbo);
     glPixelStorei(GL_PACK_ALIGNMENT, 4);
     for (u32 c0 = x; c0 < x + w; ) {

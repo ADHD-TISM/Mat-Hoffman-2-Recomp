@@ -37,11 +37,9 @@ void cdvd_layout(FILE *f, int *size, int *off) {
             return;
         }
     }
-    _fseeki64(f, 0, SEEK_END);      /* no descriptor found: guess from the size, as before */
-    long long n = _ftelli64(f);
-    int raw = n % 2352 == 0 && n % 2048 != 0;
-    *size = raw ? 2352 : 2048; *off = raw ? 24 : 0;
-    LOG("cdvd: no ISO9660 volume descriptor in %s, reading it as %d-byte sectors\n", g_disc_image, *size);
+    /* No descriptor: not a disc image the game can boot from (cdvd_find needs it too). */
+    LOG("cdvd: %s is not a game disc image (no ISO 9660 volume descriptor at sector 16)\n", g_disc_image);
+    exit(1);
 }
 
 static void img_open(void) {
