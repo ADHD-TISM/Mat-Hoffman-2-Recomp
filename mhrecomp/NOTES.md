@@ -456,3 +456,19 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   5bc6b8456e803343, e646c86c38cdbba4, and two unrecorded entries (1090, 2138).
   The scripted surveys never reach them (one rider, Session, no menus beyond
   the map). To do: a hand run with VU_RECORD over the same screens.
+
+## 87 VU1 programs: Road Trip, Multiplayer, a hand recording (2026-11-30)
+- The mode menu has four entries (it wraps): 0 Road Trip, 1 Session, 2 Free
+  ride, 3 Multiplayer. All surveys before this one used Session only.
+- Hand run by the user with VU_RECORD: 7 new programs (5bc6b8456e803343,
+  62522d7bafa82b87, 7adf8ac27a16318f, 7bc05b20cfffe21c, a13d67a1bd0bc9b3,
+  e646c86c38cdbba4, f983185084da6374). Where in the game they run is not known.
+- Scripted (mode menu `down` x N, then X every 200 frames): Road Trip gives
+  f75b7e19549cb6fd and the entries 1090 (aaba90026769be9d) and 2138
+  (c7f551566c27d28c); Multiplayer gives 27eab1cf8930d70d, 97a3be677ef4000e,
+  a47b07a2aa0e8e18. Total 87 programs, recipe 981 pieces.
+- VU_CHECK, 20,000 frames: Road Trip 35.1 million runs, Multiplayer 38.8
+  million runs, 0 mismatches, nothing interpreted; the 4 scripted programs ran
+  recompiled. NOT checked: the 7 programs of the hand run (no scripted route
+  reaches them). To check them: a hand run with VU_CHECK=1 over the same
+  screens, then read the "mismatches" line.
