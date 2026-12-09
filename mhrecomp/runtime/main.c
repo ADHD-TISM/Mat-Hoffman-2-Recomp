@@ -39,9 +39,30 @@ ee_fn ee_lookup(u32 addr) {
     return 0;
 }
 
+/* interp.c: with RECOMP_DISCOVER=1 a missing function is logged once and interpreted, so one run finds them all */
+int interp_on(void);
+int interp_plausible(u32 a);
+void ee_interp(u32 pc);
+static int discover(u32 addr) {
+    static u32 seen[4096]; static unsigned nseen;
+    addr &= 0x1fffffff;
+    if (!interp_on() || !interp_plausible(addr)) return 0;
+    unsigned k = 0;
+    while (k < nseen && seen[k] != addr) k++;
+    if (k == nseen) {
+        if (nseen < sizeof seen / sizeof *seen) seen[nseen++] = addr;
+        LOG("ee: interpreting missing function %08x (ra %08x)\n", addr, GW(31));
+        FILE *m = fopen("missing_entries.txt", "a");
+        if (m) { fprintf(m, "%08x\n", addr); fclose(m); }
+    }
+    ee_interp(addr);
+    return 1;
+}
+
 void ee_call(u32 addr) {
     ee_fn f = ee_lookup(addr & 0x1fffffff);
     if (!f) {
+        if (discover(addr)) return;
         LOG("ee: call to unknown address %08x (ra %08x)\n", addr, GW(31));
         missing_code(addr, "called");
     }
@@ -52,6 +73,7 @@ void call_guest(u32 addr) { ee_call(addr); }
 
 void ee_bad(u32 pc, u32 w) { LOG("ee: bad instruction %08x at %08x\n", w, pc); exit(4); }
 void ee_fallthrough(u32 pc) {
+    if (discover(pc)) return;
     LOG("ee: fell off function into %08x\n", pc);
     missing_code(pc, "ran into");
 }
