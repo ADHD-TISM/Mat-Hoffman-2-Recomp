@@ -385,7 +385,7 @@ void menu_vsync(void) {
     int combo = (b & (XB_BACK | XB_START)) == (XB_BACK | XB_START);
     if (combo && !combo_prev) open_request = 1;
     combo_prev = combo;
-    if (!open_request) return;
+    { int mc_saving(void); if (!open_request || mc_saving()) return; }   /* the pause would hold up a save (and Exit cut it off): the menu opens when it is done */
     open_request = 0;
     run_menu();
     combo_prev = (pad_menu_buttons() & (XB_BACK | XB_START)) == (XB_BACK | XB_START);

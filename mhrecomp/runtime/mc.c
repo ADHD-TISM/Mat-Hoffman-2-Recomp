@@ -384,10 +384,9 @@ static void log_call(u32 fn, const u8 *b, int r) {
     else LOG("mc: fn %u %08x %08x %08x %08x -> %d\n", fn, rd(b, 0), rd(b, 12), rd(b, 16), rd(b, 20), r);
 }
 
-/* A save may be going on: a file is open to be written, or the card changed in the last 2 seconds of game time. */
+/* A save may be going on: the card was being changed in the last 2 seconds of game time. */
 static u64 changed_at;
 int mc_saving(void) {
-    for (int k = 0; k < 32; k++) if (fds[k] && fd_path[k][0]) return 1;
     return changed_at && g_frame - changed_at < 120;
 }
 
@@ -435,7 +434,7 @@ void mc_rpc(u32 fn, u8 *b) {
        instead of success, so the game shows its save error rather than a
        "successful" save that left a truncated file. */
     case 3: { u32 k = rd(b, 0); r = 0;
-        if (k < 32 && fds[k]) r = mc_close((int)k);
+        if (k < 32 && fds[k]) { if (fd_path[k][0]) changed_at = g_frame; r = mc_close((int)k); }
         break; }
     case 4: { u32 k = rd(b, 0); if (k >= 32 || !fds[k]) { r = -4; break; }     /* Seek */
         int org = (int)rd(b, 20);
