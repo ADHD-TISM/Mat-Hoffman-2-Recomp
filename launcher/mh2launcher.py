@@ -1035,6 +1035,10 @@ def play(P, C, log):
     if console:
         proc = subprocess.Popen(args, cwd=P.game, creationflags=NEW_CONSOLE)
     else:
+        try:    # the last run's log stays as mh2.prev.log: a crash report is still there after the next Play
+            os.replace(logpath, os.path.join(P.game, "mh2.prev.log"))
+        except OSError:
+            pass
         logf = open(logpath, "w")    # what the game prints, for when something goes wrong
         proc = subprocess.Popen(args, cwd=P.game, creationflags=NO_WINDOW, stdout=logf, stderr=subprocess.STDOUT)
         logf.close()
@@ -1051,6 +1055,7 @@ def play(P, C, log):
             with open(logpath, encoding="utf-8", errors="replace") as f:
                 lines = [ln.strip() for ln in f if ln.strip() and "runs recompiled" not in ln]
             last = next((ln for ln in reversed(lines) if "unknown address" in ln or "fell off" in ln), lines[-1] if lines else "")
+            last = next((ln for ln in lines if ln.startswith("CRASH: exception")), last)
         except OSError:
             pass
         what = "it reached code that was not recompiled" if code == 3 else "exit code %d" % (code & 0xffffffff)

@@ -108,6 +108,11 @@ does not work in this game yet.
 
 The memory card is the folder `game\memcard\mc0`. Back it up to keep your saves.
 
+The game also copies the card before the first save of each run, to
+`game\memcard\backup1` (the newest), `backup2` and `backup3`. To go back to
+one, close the game, then replace the contents of `mc0` with the contents of
+that backup.
+
 ## Troubleshooting
 
 - **"is not a disc image" or "does not match":** check that the image is the
@@ -115,6 +120,9 @@ The memory card is the folder `game\memcard\mc0`. Back it up to keep your saves.
 - **A message box says the game called code that was not recompiled:** please
   open an issue with the address from the message and what you were doing.
   The address is also written to `game\missing_entries.txt`.
+- **A message box says the game stopped because of an error:** attach
+  `game\mh2.log` and `game\mh2_crash.dmp` to an issue. After another Play,
+  that log is `game\mh2.prev.log`.
 - **The game closes without a message:** the launcher's log says why, and
   `game\mh2.log` holds the game's own messages (unless the console window
   option in **Settings > Debug** is on). Attach its last lines to an issue.

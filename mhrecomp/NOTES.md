@@ -537,3 +537,23 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   closes its window. Not checked: a full Build from the packed exe (it
   downloads its own Python and compiler).
 
+## Safe saves and crash reports (2026-12-10)
+- The game saves by deleting a file and writing it again (results screen:
+  Delete BASLUS-20335BMX, open 0x202, write, close; then C0 the same way), so
+  a crash in between lost the save. mc.c now (its "safe saves" comment):
+  writes a file to memcard\stageN.tmp and moves it into place at Close; keeps
+  a deleted file in memcard\undo until its new version is complete, or 10 s;
+  puts it back at the next start if neither happened; and copies the card to
+  memcard\backup1 (3 kept) before the first change of a run. A failed write
+  answers "card full" and the old file stays.
+- tools/test_mc.c: 30 checks, with runs killed during a save. Run it from an
+  empty folder. In the game: road trip start and a results-screen save
+  (overwrite) give the same 19 files, byte for byte, as the build before.
+- Results-screen save by script: fresh-card route (see Saves), no buttons
+  from 11900, then circle at 17300 and X at 17700.
+- Crash reports (main.c, from WRC): an unhandled exception is logged
+  ("CRASH:" lines), writes mh2_crash.dmp in the game folder and, in a window
+  run, shows a message box. CRASH_TEST=<frame> crashes there on purpose;
+  checked with and without a window. The launcher keeps the last run's log as
+  mh2.prev.log. Not covered: exit() paths such as missing code (they have
+  their own messages).

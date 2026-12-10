@@ -3,7 +3,9 @@
 #include "config.h"
 #include <stdlib.h>
 #include <math.h>
+#include <stdarg.h>
 #include <windows.h>
+#include <io.h>
 
 ee_state ee;
 int g_log_sys, g_log_io, g_turbo;
@@ -28,6 +30,66 @@ static void missing_code(u32 addr, const char *what) {
     }
     exit(3);
 }
+
+/* ---- crashes --------------------------------------------------------------------------
+ * An unhandled exception (any thread) is logged with where it happened, a minidump goes to
+ * mh2_crash.dmp in the game folder, and a window run says so in a message box.
+ * CRASH_TEST=<frame> raises an access violation at that frame (to check this path). */
+typedef BOOL (WINAPI *minidump_fn)(HANDLE, DWORD, HANDLE, int, void *, void *, void *);
+/* set by crash_install: the filter takes no CRT stream lock (another thread may have crashed
+   holding it) and loads no DLL (the loader lock) */
+static HANDLE crash_log_h = INVALID_HANDLE_VALUE;
+static minidump_fn crash_md;
+static char crash_dir[MAX_PATH];
+static void crash_log(const char *fmt, ...) {
+    char b[512]; va_list ap; va_start(ap, fmt); int n = vsnprintf(b, sizeof b, fmt, ap); va_end(ap);
+    if (n < 0) return;
+    if (n >= (int)sizeof b) n = (int)sizeof b - 1;
+    DWORD w; if (crash_log_h != INVALID_HANDLE_VALUE) WriteFile(crash_log_h, b, (DWORD)n, &w, NULL);
+}
+static LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep) {
+    static volatile LONG once;
+    if (InterlockedExchange(&once, 1)) Sleep(INFINITE);   /* a second thread crashing meanwhile waits */
+    const EXCEPTION_RECORD *er = ep->ExceptionRecord;
+    u64 off = (u64)(uintptr_t)er->ExceptionAddress - (u64)(uintptr_t)GetModuleHandleA(NULL);
+    crash_log("CRASH: exception %08lx at %p (exe+%llx) on thread %lu, frame %llu, EE ra %08x\n",
+              er->ExceptionCode, er->ExceptionAddress, (unsigned long long)off, GetCurrentThreadId(), (unsigned long long)g_frame, GW(31));
+    if (er->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && er->NumberParameters >= 2) {
+        ULONG_PTR kind = er->ExceptionInformation[0];
+        crash_log("CRASH: %s address %p\n", kind == 0 ? "reading" : kind == 1 ? "writing" : "executing", (void *)er->ExceptionInformation[1]);
+    }
+    int dumped = 0;
+    if (crash_md) {
+        HANDLE f = CreateFileA("mh2_crash.dmp", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (f != INVALID_HANDLE_VALUE) {
+            /* MINIDUMP_EXCEPTION_INFORMATION is packed to 4 (dbghelp.h) */
+#pragma pack(push, 4)
+            struct { DWORD tid; EXCEPTION_POINTERS *ep; BOOL client; } mei = { GetCurrentThreadId(), ep, FALSE };
+#pragma pack(pop)
+            /* MiniDumpWithThreadInfo | MiniDumpWithIndirectlyReferencedMemory: small, with the stacks */
+            dumped = crash_md(GetCurrentProcess(), GetCurrentProcessId(), f, 0x1000 | 0x40, &mei, NULL, NULL) != 0;
+            CloseHandle(f);
+        }
+    }
+    crash_log("CRASH: %s\n", dumped ? "minidump written to mh2_crash.dmp" : "no minidump could be written");
+    if (show_window) {
+        char msg[1024];
+        snprintf(msg, sizeof msg, "The game stopped because of an error (exception %08lx at exe+%llx).\n\n"
+                 "Please report it with these files from\n%s\n\n  mh2.log\n%s\n"
+                 "Your last finished save is kept.",
+                 er->ExceptionCode, (unsigned long long)off, crash_dir, dumped ? "  mh2_crash.dmp\n" : "");
+        MessageBoxA(NULL, msg, "Mat Hoffman's Pro BMX 2: crash", MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
+    }
+    return EXCEPTION_EXECUTE_HANDLER;   /* end the process; the exit code is the exception code */
+}
+static void crash_install(void) {       /* in the game folder */
+    crash_log_h = (HANDLE)(intptr_t)_get_osfhandle(_fileno(stderr));
+    GetCurrentDirectoryA(sizeof crash_dir, crash_dir);
+    HMODULE dh = LoadLibraryExA("dbghelp.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    crash_md = dh ? (minidump_fn)(void *)GetProcAddress(dh, "MiniDumpWriteDump") : NULL;
+    SetUnhandledExceptionFilter(crash_filter);
+}
+static long long crash_test = -1;       /* CRASH_TEST, read once at start-up */
 
 ee_fn ee_lookup(u32 addr) {
     unsigned lo = 0, hi = ee_table_count;
@@ -258,6 +320,7 @@ int ee_hook(u32 a) {
 static void on_exit_report(void) { trace_dump(); fflush(stdout); fflush(stderr); }
 
 void check_frame_limit(void) {
+    if (crash_test >= 0 && (long long)g_frame == crash_test) { LOG("CRASH_TEST: raising an access violation\n"); *(volatile int *)(uintptr_t)8 = 1; }
     if (fame_obj) {
         int fame = 1;
         for (int k = 0; k < 8; k++) { u32 w = mr32(fame_obj + 732 + 4 * k); if (w != 0 && w != 100 && w != 200 && w != 400) fame = 0; }
@@ -309,6 +372,8 @@ int main(int argc, char **argv) {
     { void prof_init(void); prof_init(); }
     watch_setup();
     if (!SetCurrentDirectoryA(disc)) { LOG("cannot enter disc folder %s\n", disc); return 1; }
+    crash_install();
+    { const char *ct = getenv("CRASH_TEST"); if (ct && *ct) crash_test = atoll(ct); }
     config_load("mh2.ini");
     if (g_cfg.scale && !scale_given) gs_scale = g_cfg.scale;
     if (!g_cfg.frame_limit) g_turbo = 1;
