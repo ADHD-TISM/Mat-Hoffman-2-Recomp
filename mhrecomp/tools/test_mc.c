@@ -15,6 +15,8 @@ void mc_lock(const char *why);
 
 /* what mc.c needs from the rest of the runtime: EE memory */
 u8 *ee_page[1 << 20];
+unsigned long long g_frame;
+int mc_claim(void);
 void io_write32(u32 a, u32 v) { (void)a; (void)v; }
 void io_write16(u32 a, u16 v) { (void)a; (void)v; }
 void io_write8(u32 a, u8 v) { (void)a; (void)v; }
@@ -60,23 +62,33 @@ static int step(const char *name) {            /* run "test_mc.exe NAME": a new 
 }
 static void die(void) { TerminateProcess(GetCurrentProcess(), 7); }
 
+#define MARK "memcard\\test_mc"
 #define F "memcard\\mc0\\DIR\\F"
 #define F2 "memcard\\mc0\\DIR\\F2"
 
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     if (argc > 1) {
+        if (!there(MARK)) return 97;   /* only where the test made the card */
         if (!strcmp(argv[1], "kill-after-delete")) { mc_delete("/DIR/F"); die(); }
-        if (!strcmp(argv[1], "kill-in-write")) { mc_delete("/DIR/F"); int fd = mc_open("/DIR/F", 0x202); mc_write(fd, "half"); die(); }
-        if (!strcmp(argv[1], "kill-in-overwrite")) { int fd = mc_open("/DIR/F", 0x402); mc_write(fd, "half"); die(); }
-        if (!strcmp(argv[1], "kill-after-close")) { save("/DIR/F", "newer"); die(); }
+        if (!strcmp(argv[1], "kill-in-write")) { mc_delete("/DIR/F"); int fd = mc_open("/DIR/F", 0x202); if (mc_write(fd, "half") != 4) return 8; die(); }
+        if (!strcmp(argv[1], "kill-in-overwrite")) { int fd = mc_open("/DIR/F", 0x402); if (mc_write(fd, "half") != 4) return 8; die(); }
+        if (!strcmp(argv[1], "kill-after-close")) { if (save("/DIR/F", "newer")) return 8; die(); }
+        if (!strcmp(argv[1], "claim")) return mc_claim();
+        if (!strcmp(argv[1], "delete-for-good")) {
+            mc_delete("/DIR/F"); g_frame = 3599; mc_open("/NOFILE", 1);
+            check(!empty("memcard\\undo\\*!*"), "a deleted file is kept for a minute");
+            g_frame = 3600; mc_open("/NOFILE", 1);
+            check(empty("memcard\\undo\\*!*"), "... and then it is final");
+            return failed;
+        }
         if (!strcmp(argv[1], "start")) return mc_open("/NOFILE", 1) == -4 ? 0 : 1;   /* any first card call */
         if (!strcmp(argv[1], "locked")) { mc_lock("test"); mc_open("/NOFILE", 1); return mc_delete("/DIR/F") == -5 ? 0 : 1; }
         if (!strncmp(argv[1], "save=", 5)) return save("/DIR/F", argv[1] + 5) ? 1 : 0;
         return 9;
     }
     if (there("memcard")) { printf("there is a memcard folder here: run this from an empty folder\n"); return 2; }
-    _mkdir("memcard"); _mkdir("memcard\\mc0");
+    _mkdir("memcard"); _mkdir("memcard\\mc0"); { FILE *m = fopen(MARK, "w"); if (m) fclose(m); }
 
     check(mc_open("/DIR", 0x40) == 0, "mkdir");
     check(save("/DIR/F", "one") == 0 && holds(F, "one"), "a first save");
@@ -124,10 +136,19 @@ int main(int argc, char **argv) {
     check(!there("memcard\\backup.new"), "no half backup is left");
     step("start"); check(holds("memcard\\backup1\\DIR\\F", "b3"), "a run that does not save makes no backup");
 
-    mc_delete("/DIR/F"); Sleep(10500); mc_open("/NOFILE", 1);
-    check(empty("memcard\\undo\\*!*"), "a real delete is final after 10 s");
-    check(step("start") == 0 && !there(F), "... also at the next start");
-
-    printf(failed ? "%d FAILED\n" : "all passed\n", failed);
-    return failed != 0;
+    HANDLE held = CreateFileA("memcard\\backup3\\DIR\\F", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    step("save=b5"); CloseHandle(held);
+    check(holds(F, "b5") && holds("memcard\\backup1\\DIR\\F", "b3") && holds("memcard\\backup2\\DIR\\F", "b2"), "a backup in use: the save works, the other backups stay");
+    step("save=b6");
+    check(holds("memcard\\backup1\\DIR\\F", "b5") && holds("memcard\\backup2\\DIR\\F", "b3") && holds("memcard\\backup3\\DIR\\F", "b2"), "... and the next run moves them up");
+    _mkdir("outside"); { FILE *m = fopen("outside\\keep", "w"); if (m) fclose(m); }
+    rename("memcard\\backup3", "memcard\\b3"); system("mklink /J memcard\\backup3 outside >nul");
+    step("save=b7");
+    check(there("outside\\keep") && holds("memcard\\backup1\\DIR\\F", "b6"), "a backup folder that is a link: what it points to stays");
+    check(step("claim") == 1, "a run takes the card");
+    check(mc_claim() == 1 && step("claim") == 0, "a second run at the same time cannot");
+    fd = mc_open("/DIR/F", 0x402); mc_write(fd, "late"); mc_lock("test");
+    check(mc_close(fd) != 0 && holds(F, "b7"), "write-protected while a file is open: the card keeps the old one");
+    if (failed) { printf("%d FAILED\n", failed); return 1; }
+    return step("delete-for-good") == 0 ? (printf("all passed\n"), 0) : 1;
 }

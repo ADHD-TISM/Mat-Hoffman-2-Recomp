@@ -542,11 +542,16 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   Delete BASLUS-20335BMX, open 0x202, write, close; then C0 the same way), so
   a crash in between lost the save. mc.c now (its "safe saves" comment):
   writes a file to memcard\stageN.tmp and moves it into place at Close; keeps
-  a deleted file in memcard\undo until its new version is complete, or 10 s;
+  a deleted file in memcard\undo until its new version is complete, or a minute;
   puts it back at the next start if neither happened; and copies the card to
   memcard\backup1 (3 kept) before the first change of a run. A failed write
   answers "card full" and the old file stays.
-- tools/test_mc.c: 30 checks, with runs killed during a save. Run it from an
+- One running copy per game folder (memcard\lock); a second one says so and
+  exits with code 5.
+- Not covered: the two files of a save are safe one by one, not as a pair. A
+  written file is on the card only after Close (the game always closes, and
+  never calls Flush). Names with '!' are deleted at once.
+- tools/test_mc.c: 36 checks, with runs killed during a save. Run it from an
   empty folder. In the game: road trip start and a results-screen save
   (overwrite) give the same 19 files, byte for byte, as the build before.
 - Results-screen save by script: fresh-card route (see Saves), no buttons

@@ -75,8 +75,7 @@ static LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep) {
     if (show_window) {
         char msg[1024];
         snprintf(msg, sizeof msg, "The game stopped because of an error (exception %08lx at exe+%llx).\n\n"
-                 "Please report it with these files from\n%s\n\n  mh2.log\n%s\n"
-                 "Your last finished save is kept.",
+                 "Please report it with these files from\n%s\n\n  mh2.log\n%s",
                  er->ExceptionCode, (unsigned long long)off, crash_dir, dumped ? "  mh2_crash.dmp\n" : "");
         MessageBoxA(NULL, msg, "Mat Hoffman's Pro BMX 2: crash", MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
     }
@@ -87,6 +86,7 @@ static void crash_install(void) {       /* in the game folder */
     GetCurrentDirectoryA(sizeof crash_dir, crash_dir);
     HMODULE dh = LoadLibraryExA("dbghelp.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
     crash_md = dh ? (minidump_fn)(void *)GetProcAddress(dh, "MiniDumpWriteDump") : NULL;
+    ULONG room = 128 << 10; SetThreadStackGuarantee(&room);   /* so a stack overflow on this thread (the EE) can be reported */
     SetUnhandledExceptionFilter(crash_filter);
 }
 static long long crash_test = -1;       /* CRASH_TEST, read once at start-up */
@@ -374,6 +374,11 @@ int main(int argc, char **argv) {
     if (!SetCurrentDirectoryA(disc)) { LOG("cannot enter disc folder %s\n", disc); return 1; }
     crash_install();
     { const char *ct = getenv("CRASH_TEST"); if (ct && *ct) crash_test = atoll(ct); }
+    if (!mc_claim()) {
+        LOG("another copy of the game is running from this folder\n");
+        if (show_window) MessageBoxA(NULL, "The game is already running from this folder. Close that one first.", "Mat Hoffman's Pro BMX 2", MB_OK | MB_ICONINFORMATION);
+        return 5;
+    }
     config_load("mh2.ini");
     if (g_cfg.scale && !scale_given) gs_scale = g_cfg.scale;
     if (!g_cfg.frame_limit) g_turbo = 1;

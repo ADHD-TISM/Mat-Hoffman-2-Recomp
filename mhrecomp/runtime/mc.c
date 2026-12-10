@@ -69,20 +69,21 @@ static void ensure_root(int port) {
  *   - A file opened to be written is written to memcard\stageN.tmp and takes its card name
  *     at Close, once all of it is on disk. Until then the card keeps the old file.
  *   - A deleted file moves to memcard\undo. It goes for good when the new file of that name
- *     is complete, or 10 seconds later. If neither happens (a failed write, or the next
+ *     is complete, or 3,600 frames later (a minute). If neither happens (a failed write, or the next
  *     start finds it), it goes back, unless the card has a file of that name again.
  *   - Before the first change of a run the whole card is copied to memcard\backup1 (the
  *     newest of 3). To go back to one, copy what is in it into memcard\mc0.
  * All of these are outside mc0, so the game never sees them. */
 #define UNDO_DIR MC_ROOT "\\undo"
-#define UNDO_MS 10000
+#define UNDO_FRAMES 3600
 static char fd_path[32][2048];    /* host path of an fd open for writing; "" = read only */
 static u8 fd_new[32];             /* that file is not on the card yet */
 static u8 fd_dirty[32];           /* a Write put something */
 static u8 fd_bad[32];             /* a Write or Flush failed: Close must not keep the new file */
 static u8 fd_times[32][16], fd_tflags[32];   /* SetFileInfo's 16 date bytes (flags 1 created, 2 modified), set after Close */
-static struct { char path[2048]; ULONGLONG at; } undo[64];   /* deleted files that can still come back */
+static struct { char path[2048]; u64 at; } undo[64];   /* deleted files that can still come back */
 
+static int mc_locked;             /* mc_lock, below */
 static void set_times(const char *hp, const u8 *dt, int create, int modify);
 static void stage_path(int k, char *out, size_t n) { snprintf(out, n, MC_ROOT "\\stage%d.tmp", k); }
 
@@ -109,9 +110,8 @@ static void undo_restore(const char *u, const char *hp) {
     else LOG("mc: could not put %s back (it is %s)\n", hp, u);
 }
 static void undo_expire(void) {
-    ULONGLONG now = GetTickCount64();
     for (int i = 0; i < 64; i++) {
-        if (!undo[i].path[0] || now - undo[i].at < UNDO_MS) continue;
+        if (!undo[i].path[0] || g_frame - undo[i].at < UNDO_FRAMES) continue;
         int busy = 0; for (int k = 0; k < 32; k++) if (fds[k] && !_stricmp(fd_path[k], undo[i].path)) busy = 1;
         if (!busy) undo_drop(i);
     }
@@ -124,7 +124,7 @@ static int safe_delete(const char *hp) {
     if (i == 64 || !undo_path(hp, u, sizeof u)) return remove(hp) ? DENIED : OK;
     _mkdir(UNDO_DIR);
     if (!MoveFileExA(hp, u, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return DENIED;
-    snprintf(undo[i].path, sizeof undo[i].path, "%s", hp); undo[i].at = GetTickCount64();
+    snprintf(undo[i].path, sizeof undo[i].path, "%s", hp); undo[i].at = g_frame;
     return OK;
 }
 
@@ -132,7 +132,10 @@ static int real_dir(const struct _finddata64i32_t *f) {   /* a folder, and not a
     return (f->attrib & _A_SUBDIR) && !(f->attrib & FILE_ATTRIBUTE_REPARSE_POINT);
 }
 static int dots(const char *s) { return !strcmp(s, ".") || !strcmp(s, ".."); }
+static int there(const char *p) { return GetFileAttributesA(p) != INVALID_FILE_ATTRIBUTES; }
 static void remove_tree(const char *dir) {
+    DWORD at = GetFileAttributesA(dir);
+    if (at != INVALID_FILE_ATTRIBUTES && (at & FILE_ATTRIBUTE_REPARSE_POINT)) { _rmdir(dir); return; }   /* a link: only the link goes */
     char q[2100]; snprintf(q, sizeof q, "%s\\*", dir);
     struct _finddata64i32_t f; intptr_t h = _findfirst64i32(q, &f);
     if (h != -1) {
@@ -169,11 +172,19 @@ static void backup_card(void) {   /* before a change to the card: once a run */
         if (!ok) LOG("mc: the card could not be backed up (the older backups are kept)\n");
         return;
     }
-    remove_tree(MC_ROOT "\\backup3");
-    rename(MC_ROOT "\\backup2", MC_ROOT "\\backup3");
-    rename(MC_ROOT "\\backup1", MC_ROOT "\\backup2");
-    if (rename(MC_ROOT "\\backup.new", MC_ROOT "\\backup1")) LOG("mc: the card backup could not be renamed, it is in " MC_ROOT "\\backup.new\n");
+    /* one step at a time: a step that fails (a file in use) stops it, and the next run tries again */
+    static const char *const b[] = { MC_ROOT "\\backup.new", MC_ROOT "\\backup1", MC_ROOT "\\backup2", MC_ROOT "\\backup3" };
+    if (there(b[2])) remove_tree(b[3]);   /* a gap (an earlier stop) needs no room made */
+    for (int i = 2; i >= 0 && ok; i--) if (there(b[i])) ok = !there(b[i + 1]) && !rename(b[i], b[i + 1]);
+    if (!ok) { remove_tree(b[0]); LOG("mc: the card backups could not be moved up (a file in use?): no new one this run\n"); }
     else LOG("mc: the card is backed up in " MC_ROOT "\\backup1 (%d files)\n", files);
+}
+/* The card belongs to one running copy of the game: two would mix their stage files up.
+ * 0 = another one has it. The lock goes when the process ends, however it ends. */
+int mc_claim(void) {
+    ensure_root(0);
+    HANDLE h = CreateFileA(MC_ROOT "\\lock", GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, NULL);
+    return h != INVALID_HANDLE_VALUE || GetLastError() != ERROR_SHARING_VIOLATION;   /* h stays open */
 }
 /* first card call of the run: files a run left in undo go back, left-over stages go */
 static void safe_start(void) {
@@ -197,7 +208,7 @@ static int mc_close(int k) {
     FILE *f = fds[k]; fds[k] = 0;
     if (!fd_path[k][0]) { fclose(f); return OK; }
     char hp[2048], tmp[64]; memcpy(hp, fd_path[k], sizeof hp); fd_path[k][0] = 0; stage_path(k, tmp, sizeof tmp);
-    int ok = !fd_bad[k] && fflush(f) == 0 && !ferror(f), change = fd_new[k] || fd_dirty[k];
+    int ok = !fd_bad[k] && !mc_locked && fflush(f) == 0 && !ferror(f), change = fd_new[k] || fd_dirty[k];
     if (ok && change) ok = FlushFileBuffers((HANDLE)_get_osfhandle(_fileno(f))) != 0;
     ok = fclose(f) == 0 && ok;
     int u = undo_find(hp);
@@ -353,7 +364,7 @@ static int mc_open(int port, const char *path, u32 mode) {
         for (int j = 0; j < 32; j++) if (fds[j] && !_stricmp(fd_path[j], hp)) return DENIED;   /* mcman refuses a second writer */
         char dir[2048]; struct _stat64 ds; snprintf(dir, sizeof dir, "%s", hp); char *s = strrchr(dir, '\\'); if (s) *s = 0;
         if (_stat64(dir, &ds) || !(ds.st_mode & _S_IFDIR)) return NOENTRY;   /* no such folder: Close could not put the file there */
-        if (m[0] == 'r' && !CopyFileA(hp, tmp, FALSE)) return DENIED;
+        if (m[0] == 'r' && !CopyFileA(hp, tmp, FALSE)) return GetLastError() == ERROR_DISK_FULL ? FULL : DENIED;
     }
     FILE *f = fopen(wr_mode ? tmp : hp, m);
     if (!f) return exists ? DENIED : NOENTRY;
@@ -372,7 +383,6 @@ static void log_call(u32 fn, const u8 *b, int r) {
 /* Write protection for the rest of the run (main.c: the MH2_UNLOCK picker loaded a
  * level past the game's eight Session slots, so its result tables may be wrong).
  * Every call that would change the card answers "access denied"; reads still work. */
-static int mc_locked;
 void mc_lock(const char *why) {
     if (!mc_locked) LOG("mc: card write-protected until the game is closed (%s)\n", why);
     mc_locked = 1;
