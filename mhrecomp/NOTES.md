@@ -547,7 +547,7 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   memcard\backup1 (3 kept) before the first change of a run. A failed write
   answers "card full" and the old file stays.
 - One running copy per game folder (memcard\lock); a second one says so and
-  exits with code 5.
+  exits with code 8.
 - Not covered: the two files of a save are safe one by one, not as a pair. A
   written file is on the card only after Close (the game always closes, and
   never calls Flush). Names with '!' are deleted at once.

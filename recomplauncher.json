@@ -1,0 +1,552 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Mat Hoffman's Pro BMX 2",
+  "repo": "ADHD-TISM/Mat-Hoffman-2-Recomp",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Mat Hoffman's Pro BMX 2 disc image (USA, SLUS-20335, version 1.00): an .iso, or a .bin with its .cue.",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "iso",
+            "bin",
+            "cue"
+          ]
+        }
+      ],
+      "check": {
+        "ids": [
+          "SLUS-20335"
+        ]
+      }
+    }
+  ],
+  "start": {
+    "program": [
+      "Mat Hoffman Pro BMX 2.exe"
+    ],
+    "args": [
+      "--root",
+      "{data}",
+      "--disc={input:game}",
+      "run"
+    ]
+  },
+  "prepare": {
+    "program": [
+      "Mat Hoffman Pro BMX 2.exe"
+    ],
+    "args": [
+      "--root",
+      "{data}",
+      "--disc={input:game}",
+      "prepare"
+    ],
+    "label": "Translating the game's code from your disc and building it",
+    "done": [
+      "{data}/game/SLUS_203.35"
+    ],
+    "options": [
+      {
+        "id": "downloads",
+        "label": "Download the build tools and the project's source",
+        "note": "From GitHub and python.org, kept in the game's folder: this project's source, the llvm-mingw C compiler and a small Python for the code translators (about 200 MB).",
+        "required": true,
+        "os": [
+          "windows"
+        ],
+        "args": [
+          "--accept-downloads"
+        ]
+      }
+    ]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [
+        {
+          "path": "{data}/game/mh2.ini"
+        }
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "id": "scale",
+      "label": "Internal resolution",
+      "group": "Picture",
+      "help": "How sharp the 3D is drawn. 1x is the PS2's own; 2x to 4x also smooth the edges.",
+      "choices": [
+        {
+          "label": "1x (original)",
+          "set": {
+            "scale": "1"
+          }
+        },
+        {
+          "label": "2x",
+          "set": {
+            "scale": "2"
+          }
+        },
+        {
+          "label": "3x",
+          "set": {
+            "scale": "3"
+          }
+        },
+        {
+          "label": "4x",
+          "set": {
+            "scale": "4"
+          }
+        }
+      ],
+      "defaults": {
+        "scale": "2"
+      }
+    },
+    {
+      "id": "fullscreen",
+      "label": "Window mode",
+      "group": "Picture",
+      "help": "F11 or Alt+Enter switches while playing.",
+      "choices": [
+        {
+          "label": "Window",
+          "set": {
+            "fullscreen": "0"
+          }
+        },
+        {
+          "label": "Fullscreen",
+          "set": {
+            "fullscreen": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "fullscreen": "0"
+      }
+    },
+    {
+      "id": "window_size",
+      "label": "Window size",
+      "group": "Picture",
+      "when": {
+        "fullscreen": "0"
+      },
+      "help": "Auto is 1280x960, made smaller to fit the screen.",
+      "choices": [
+        {
+          "label": "Auto",
+          "set": {
+            "window_size": "auto"
+          }
+        },
+        {
+          "label": "960x720",
+          "set": {
+            "window_size": "960x720"
+          }
+        },
+        {
+          "label": "1280x960",
+          "set": {
+            "window_size": "1280x960"
+          }
+        },
+        {
+          "label": "1600x1200",
+          "set": {
+            "window_size": "1600x1200"
+          }
+        },
+        {
+          "label": "1280x720",
+          "set": {
+            "window_size": "1280x720"
+          }
+        },
+        {
+          "label": "1920x1080",
+          "set": {
+            "window_size": "1920x1080"
+          }
+        }
+      ],
+      "defaults": {
+        "window_size": "auto"
+      }
+    },
+    {
+      "id": "aspect",
+      "label": "Picture shape",
+      "group": "Picture",
+      "choices": [
+        {
+          "label": "Console shape (black bars)",
+          "set": {
+            "aspect": "4:3"
+          }
+        },
+        {
+          "label": "Fill the window",
+          "set": {
+            "aspect": "stretch"
+          }
+        }
+      ],
+      "defaults": {
+        "aspect": "4:3"
+      }
+    },
+    {
+      "id": "filter",
+      "label": "Picture filter",
+      "group": "Picture",
+      "help": "How the picture is enlarged to the window.",
+      "choices": [
+        {
+          "label": "Smooth",
+          "set": {
+            "filter": "smooth"
+          }
+        },
+        {
+          "label": "Sharp pixels",
+          "set": {
+            "filter": "nearest"
+          }
+        }
+      ],
+      "defaults": {
+        "filter": "smooth"
+      }
+    },
+    {
+      "id": "vsync",
+      "label": "V-Sync",
+      "group": "Picture",
+      "help": "Shows frames in step with a 60 or 120 Hz screen, which is smoother.",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "vsync": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "vsync": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "vsync": "1"
+      }
+    },
+    {
+      "id": "intro",
+      "label": "Intro movies",
+      "group": "Game",
+      "help": "Skips the start-up movies; each still shows briefly. Road trip and rider movies still play.",
+      "choices": [
+        {
+          "label": "Play it",
+          "set": {
+            "skip_intro": "0"
+          }
+        },
+        {
+          "label": "Skip it",
+          "set": {
+            "skip_intro": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "skip_intro": "0"
+      }
+    },
+    {
+      "id": "volume",
+      "label": "Volume",
+      "group": "Game",
+      "help": "The game's sound in percent.",
+      "slider": {
+        "key": "volume",
+        "min": 0,
+        "max": 100,
+        "step": 5,
+        "format": "%.0f"
+      },
+      "defaults": {
+        "volume": "100"
+      }
+    },
+    {
+      "id": "gamepad",
+      "label": "Gamepad",
+      "group": "Controls",
+      "help": "Xbox-style (XInput) gamepads. The keyboard always works too.",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "gamepad": "1"
+          }
+        },
+        {
+          "label": "Off (keyboard only)",
+          "set": {
+            "gamepad": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "gamepad": "1"
+      }
+    },
+    {
+      "id": "rumble",
+      "label": "Vibration",
+      "group": "Controls",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "rumble": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "rumble": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "rumble": "1"
+      },
+      "help": "Also needs Vibration: On in the game's own Options."
+    },
+    {
+      "id": "pad2",
+      "label": "Player 2",
+      "group": "Controls",
+      "help": "For Multiplayer. With 'First gamepad', player 1 uses the keyboard.",
+      "choices": [
+        {
+          "label": "Second gamepad",
+          "set": {
+            "pad2": "gamepad2"
+          }
+        },
+        {
+          "label": "First gamepad",
+          "set": {
+            "pad2": "gamepad1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "pad2": "off"
+          }
+        }
+      ],
+      "defaults": {
+        "pad2": "gamepad2"
+      }
+    },
+    {
+      "id": "keys",
+      "label": "Keyboard",
+      "group": "Controls",
+      "help": "Up to 2 keys per button. Escape opens the game's menu; F11 and Alt+Return switch fullscreen.",
+      "bindings": {
+        "separator": ", ",
+        "max": 2,
+        "names": {
+          "Return": "enter"
+        },
+        "actions": [
+          {
+            "label": "D-pad up",
+            "key": "key_up"
+          },
+          {
+            "label": "D-pad down",
+            "key": "key_down"
+          },
+          {
+            "label": "D-pad left",
+            "key": "key_left"
+          },
+          {
+            "label": "D-pad right",
+            "key": "key_right"
+          },
+          {
+            "label": "Cross",
+            "key": "key_cross"
+          },
+          {
+            "label": "Circle",
+            "key": "key_circle"
+          },
+          {
+            "label": "Square",
+            "key": "key_square"
+          },
+          {
+            "label": "Triangle",
+            "key": "key_triangle"
+          },
+          {
+            "label": "Start",
+            "key": "key_start"
+          },
+          {
+            "label": "Select",
+            "key": "key_select"
+          },
+          {
+            "label": "L1",
+            "key": "key_l1"
+          },
+          {
+            "label": "R1",
+            "key": "key_r1"
+          },
+          {
+            "label": "L2",
+            "key": "key_l2"
+          },
+          {
+            "label": "R2",
+            "key": "key_r2"
+          },
+          {
+            "label": "L3",
+            "key": "key_l3"
+          },
+          {
+            "label": "R3",
+            "key": "key_r3"
+          },
+          {
+            "label": "Left stick up",
+            "key": "key_lstick_up"
+          },
+          {
+            "label": "Left stick down",
+            "key": "key_lstick_down"
+          },
+          {
+            "label": "Left stick left",
+            "key": "key_lstick_left"
+          },
+          {
+            "label": "Left stick right",
+            "key": "key_lstick_right"
+          },
+          {
+            "label": "Right stick up",
+            "key": "key_rstick_up"
+          },
+          {
+            "label": "Right stick down",
+            "key": "key_rstick_down"
+          },
+          {
+            "label": "Right stick left",
+            "key": "key_rstick_left"
+          },
+          {
+            "label": "Right stick right",
+            "key": "key_rstick_right"
+          }
+        ]
+      },
+      "defaults": {
+        "key_up": "up",
+        "key_down": "down",
+        "key_left": "left",
+        "key_right": "right",
+        "key_cross": "K, space",
+        "key_circle": "L",
+        "key_square": "J",
+        "key_triangle": "I",
+        "key_start": "enter",
+        "key_select": "backspace, rshift",
+        "key_l1": "Q",
+        "key_r1": "E",
+        "key_l2": "1",
+        "key_r2": "3",
+        "key_l3": "Z",
+        "key_r3": "C",
+        "key_lstick_up": "W",
+        "key_lstick_down": "S",
+        "key_lstick_left": "A",
+        "key_lstick_right": "D",
+        "key_rstick_up": "num8",
+        "key_rstick_down": "num2",
+        "key_rstick_left": "num4",
+        "key_rstick_right": "num6"
+      }
+    }
+  ],
+  "saves": [
+    "{data}/game/memcard/mc0",
+    "{data}/game/mh2.ini"
+  ],
+  "folders": {
+    "saves": [
+      {
+        "path": "{data}/game/memcard"
+      }
+    ],
+    "logs": [
+      {
+        "path": "{data}/game"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "saves",
+      "label": "Memory card",
+      "open": "saves",
+      "help": "The game's saves are in the folder mc0; backup1 to backup3 are copies from before the last 3 runs that saved."
+    }
+  ],
+  "exit_codes": {
+    "1": "The game could not start or stopped with an error. The log (mh2.log in the game's folder) says why; please open an issue on the project's GitHub page with it.",
+    "3": "The game reached code that was not recompiled yet. Please open an issue on the project's GitHub page and say what you were doing.",
+    "4": "The game ran into an instruction the recompiler doesn't handle. Please open an issue on the project's GitHub page with the log.",
+    "5": "OpenGL 3.3 could not start. Update your graphics driver; on a laptop with two graphics chips, set the game to the dedicated one in Windows' graphics settings.",
+    "6": "The game's graphics thread got a command it does not know. Please open an issue on the project's GitHub page with the log.",
+    "7": "Your disc image is missing, or it is not Mat Hoffman's Pro BMX 2 (USA, SLUS-20335, version 1.00). Pick your copy again on the game's page.",
+    "8": "The game is already running. Close that one first."
+  },
+  "looks": {
+    "allowed": false,
+    "reason": "The game is started by the project's own program, so the filters can't reach it. Use the game's own Smooth filter and internal resolution."
+  },
+  "system": {
+    "windows": {
+      "version": "10",
+      "graphics": {
+        "opengl": "3.3"
+      }
+    }
+  }
+}

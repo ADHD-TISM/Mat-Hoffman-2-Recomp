@@ -373,11 +373,12 @@ int main(int argc, char **argv) {
     watch_setup();
     if (!SetCurrentDirectoryA(disc)) { LOG("cannot enter disc folder %s\n", disc); return 1; }
     crash_install();
+    { void gsgl_watch_program(void); gsgl_watch_program(); }   /* MH2_WATCH_PID: close when the launcher's program ends */
     { const char *ct = getenv("CRASH_TEST"); if (ct && *ct) crash_test = atoll(ct); }
     if (!mc_claim()) {
         LOG("another copy of the game is running from this folder\n");
         if (show_window) MessageBoxA(NULL, "The game is already running from this folder. Close that one first.", "Mat Hoffman's Pro BMX 2", MB_OK | MB_ICONINFORMATION);
-        return 5;
+        return 8;
     }
     config_load("mh2.ini");
     if (g_cfg.scale && !scale_given) gs_scale = g_cfg.scale;

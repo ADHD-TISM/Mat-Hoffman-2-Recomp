@@ -12,24 +12,23 @@ reads the code from your disc image and builds the game on your PC.
 
 ## What works
 
-Tested so far, mostly with scripted input:
-
 - The intro movies, menus and the road trip videos.
-- Oklahoma City in Road trip: a full 2:00 run, the results screen and the
-  next run.
-- Session, Free ride and 2-player Horse load and ride Oklahoma City.
-- Chicago (Road trip) loads and rides. It was reached with a test unlock; on a
-  normal save it opens after Oklahoma City.
+- All 12 levels load and ride, the 4 secret ones included. The road trip
+  cities past Chicago and the secret levels were reached with a test picker,
+  not by playing up to them.
+- Road trip, Session, Free ride and Multiplayer.
 - Saving and loading on a memory card (road trip and results-screen saves,
   automatic load at start).
 - Music, sound effects and movie sound.
 - Keyboard and Xbox-style gamepads.
-- Close to 60 fps in real time in the levels tried (a few slow frames).
+- Close to 60 fps in real time (a few slow frames).
 
-Not tested yet: the other road trip cities, the secret levels, the park
-editor and most of multiplayer. Widescreen does not work in this game yet.
-If the game reaches code that was not translated, it stops with a message
-box (see Troubleshooting).
+Most of this was tested with scripted input, plus some hand play.
+
+Not tested yet: a full road trip by hand, saving in the secret levels, riding
+in the park editor, and most of multiplayer. Widescreen does not work in this
+game yet. If the game reaches code that was not translated, it stops with a
+message box (see Troubleshooting).
 
 ## Requirements
 
@@ -39,37 +38,32 @@ box (see Troubleshooting).
 - Your own disc image of **Mat Hoffman's Pro BMX 2, USA (SLUS-20335),
   version 1.00**: an `.iso`, or a `.bin` + `.cue`. Other regions do not work.
 
-The launcher downloads its own compiler into its folder and writes nothing
-outside it. Until a release exists you also need Python 3 with Tk to run or
-build the launcher (the python.org installer includes Tk), plus PyInstaller
-to build the `.exe`.
+Setting the game up downloads a C compiler, a small Python and this project's
+source into the game's own folder (about 200 MB) and writes nothing outside
+it.
 
 ## Install and play
 
-There is no release download yet. Until there is, run the launcher from a
-copy of this repository: it then uses the `mhrecomp` folder next to it.
+**With [RecompLauncher](https://recomplauncher.com)**: add the game, pick your
+disc image, and let it set the game up. Setting up takes a few minutes: it
+translates and compiles the game on your PC. Then press Play.
 
-1. Clone or download this repository.
-2. Build the launcher: `sh launcher/build_exe.sh`. It writes
-   `Mat Hoffman's Pro BMX 2 Launcher.exe` and a folder called `_internal`
-   to the repository folder. Keep the two together: the program needs the
-   folder next to it. You can also run `python launcher/mh2launcher.py`
-   directly.
-3. Start the launcher once. It creates a folder called
-   `Mat Hoffman's Pro BMX 2` in the repository folder. Copy your disc image
-   into that folder, or choose it on the **Build** tab.
-4. Open the **Update** tab and click **Download**. This fetches the build
-   tools (about 200 MB).
-5. Open the **Build** tab and click **Build the game**. The first build takes
-   about a minute and a half.
-6. Open the **Play** tab and click **Play**.
+**From a copy of this repository** (developers), there is also a launcher with
+a window of its own. It needs Python 3 with Tk:
+
+1. Run `python launcher/mh2launcher.py`.
+2. Choose your disc image on the **Build** tab.
+3. Click **Download** on the **Update** tab, then **Build the game** on the
+   **Build** tab.
+4. Click **Play** on the **Play** tab.
 
 After you pull new code, build again. Builds keep your settings and memory
 card saves.
 
 ## Controls
 
-The keyboard defaults are below. Change them in the launcher's **Settings** tab.
+The keyboard defaults are below. Change them in RecompLauncher's settings for
+the game.
 
 | PS2 | Keyboard |
 |---|---|
@@ -98,11 +92,11 @@ settings and Exit. Its changes are saved to `game\mh2.ini`.
 
 ## Settings
 
-The launcher's **Settings** tab and the in-game menu edit `game\mh2.ini`:
-internal resolution, window size, fullscreen, picture shape, picture filter,
-volume, vsync, gamepad vibration and the key bindings. To get the defaults
-back, click **Reset to defaults** in the Settings tab. The widescreen option
-does not work in this game yet.
+RecompLauncher's settings for the game and the in-game menu edit
+`game\mh2.ini`: internal resolution, window size, fullscreen, picture shape,
+picture filter, volume, vsync, gamepads, vibration and the key bindings.
+Delete the file to get the defaults back. The in-game widescreen option does
+not work in this game yet.
 
 ## Saves
 
@@ -122,10 +116,9 @@ that backup.
   The address is also written to `game\missing_entries.txt`.
 - **A message box says the game stopped because of an error:** attach
   `game\mh2.log` and `game\mh2_crash.dmp` to an issue. After another Play,
-  that log is `game\mh2.prev.log`.
-- **The game closes without a message:** the launcher's log says why, and
-  `game\mh2.log` holds the game's own messages (unless the console window
-  option in **Settings > Debug** is on). Attach its last lines to an issue.
+  that log is `game\mh2.1.log` (`mh2.prev.log` with the windowed launcher).
+- **The game closes without a message:** `game\mh2.log` holds the game's own
+  messages. Attach its last lines to an issue.
 
 ## Building from source (developers)
 
@@ -142,20 +135,21 @@ The launcher does all of this for you. To work on the code directly:
   `mh2.exe` with clang. They expect the disc's files extracted to `disc\`
   next to `mhrecomp\` (`tools/isoextract.py`).
 - `mhrecomp/NOTES.md` holds the research notes, test routes and current state.
-- The launcher's source is `launcher/mh2launcher.py`
-  (`python launcher/mh2launcher.py --help`). `launcher/build_exe.sh` builds
-  `Mat Hoffman's Pro BMX 2 Launcher.exe` and its `_internal` folder with
-  PyInstaller (one-folder mode: virus scanners flag a one-file program more
-  often). For fewer false alarms still, build PyInstaller's bootloader from
-  source first with `sh launcher/build_bootloader.sh` (needs MinGW-w64 gcc;
-  it downloads the PyInstaller source package from PyPI) and pass its folder:
-  `PYI_SRC=build/pyinstaller-src/pyinstaller-6.22.3 sh launcher/build_exe.sh`.
+- `launcher/ps2launcher.py` is the program RecompLauncher runs (shared with the
+  WRC project, unchanged); `launcher/game.json` is this game's profile for it.
+  `python -I launcher/mkmanifest.py` writes `recomplauncher.json` from the
+  profile, and `sh launcher/release.sh v1.2.3` packs a release zip.
+- `launcher/mh2launcher.py` is the launcher with a window;
+  `launcher/build_exe.sh` packs it.
+- Both packing scripts need PyInstaller, and take `PYI_SRC=<a PyInstaller
+  source tree with a bootloader built from source>`: virus scanners flag its
+  prebuilt bootloader more often.
 
 Never commit game data: no disc images, extracted files or generated code.
 The `.gitignore` only lets source files in.
 
 ## License
 
-No license has been chosen for this code yet. Nothing here grants any rights
-to Mat Hoffman's Pro BMX 2 or its data, which belong to their owners. This
-project is not affiliated with or endorsed by them.
+The code in this repository is under the [MIT License](LICENSE). It grants no
+rights to Mat Hoffman's Pro BMX 2 or its data, which belong to their owners.
+This project is not affiliated with or endorsed by them.

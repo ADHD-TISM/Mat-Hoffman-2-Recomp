@@ -4,6 +4,8 @@
 /*
 !/.gitignore
 !/README.md
+!/LICENSE
+!/recomplauncher.json
 !/mhrecomp/
 !/launcher/
 
@@ -25,3 +27,9 @@
 !/launcher/build_exe.sh
 !/launcher/build_bootloader.sh
 !/launcher/test_launcher.py
+!/launcher/ps2launcher.py
+!/launcher/game.json
+!/launcher/mkmanifest.py
+!/launcher/test_ps2launcher.py
+!/launcher/build_program.sh
+!/launcher/release.sh
