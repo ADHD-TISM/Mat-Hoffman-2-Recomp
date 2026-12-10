@@ -16,7 +16,8 @@ if [ "$TRY_RELEASE" != 1 ]; then
     REPO_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
     G() { git -C "$REPO_DIR" "$@"; }
     HEAD=$(G rev-parse HEAD)
-    [ -z "$(G status --porcelain --untracked-files=no)" ] || { echo "the working tree has changes: commit them first" >&2; exit 2; }
+    CHANGES=$(G status --porcelain --untracked-files=no)
+    [ -z "$CHANGES" ] || { echo "the working tree has changes: commit them first" >&2; exit 2; }
     [ "$(G rev-parse "$V^{commit}" 2>/dev/null)" = "$HEAD" ] || { echo "tag $V is not on HEAD" >&2; exit 2; }
     # the repository players' setup downloads from (game.json "repo"), not whatever origin is (Codex)
     REPO=$("${PYTHON:-python}" -I -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["repo"])' "$(w "$REPO_DIR/launcher/game.json")")

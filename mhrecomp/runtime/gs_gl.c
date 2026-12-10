@@ -111,6 +111,7 @@ GLF(X)
 
 /* ---- window --------------------------------------------------------------- */
 static HWND wnd;
+static ULONGLONG close_at;          /* when the window was closed; 0 = it was not */
 static HDC dc;
 static int shown, S = 2;
 static BOOL (WINAPI *swap_interval_fn)(int);
@@ -147,7 +148,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (menu_on_key(w, l)) return 0;   /* Esc opens the in-game menu; while open it takes the keys */
         break;
     case WM_SYSKEYDOWN: if (w == VK_RETURN && (l & (1 << 29))) { set_fullscreen(h, !is_full); return 0; } break;
-    case WM_CLOSE: LOG("gs: window closed\n"); menu_save_pending(); exit(0);   /* settings changed in an open menu are kept */
+    case WM_CLOSE: if (!close_at) close_at = GetTickCount64(); return 0;   /* gsgl_pump ends the game */
     case WM_PAINT: { PAINTSTRUCT ps; BeginPaint(h, &ps); EndPaint(h, &ps); return 0; }
     case WM_ERASEBKGND: return 1;
     }
@@ -184,15 +185,23 @@ void gsgl_request_scale(int s) { scale_req = s; }
 int gsgl_scale(void) { return scale_req ? scale_req : S; }
 int gsgl_has_focus(void) { return wnd && shown && GetForegroundWindow() == wnd; }
 
+/* The window was closed: end the game, but let a save finish first (it is two files, seconds apart at most). Not
+   for longer than 5 s: the game may be paused in its menu, where no save goes on. */
+static void end_if_closed(void) {
+    int mc_saving(void);
+    if (!close_at || (mc_saving() && GetTickCount64() - close_at < 5000)) return;
+    LOG("gs: window closed\n"); menu_save_pending(); exit(0);   /* settings changed in an open menu are kept */
+}
 void gsgl_pump(void) {
     MSG m;
     while (PeekMessageA(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); }
+    end_if_closed();
 }
 
 /* MH2_WATCH_PID=<pid>: the launcher's program (launcher/ps2launcher.py run), which RecompLauncher's Close Game
  * ends. When that process ends, the game closes as by its window's close button: WM_CLOSE, handled at the game
- * thread's next message pump, so menu settings and the log are saved (mc.c keeps a save that was being written safe). If the game is still running WATCH_WAIT_MS later it is ended. Before the window exists there is
- * nothing to save, so the game just ends. Read once, at the very start of main (gsgl_watch_program). From the Dave
+ * thread's next message pump once a save has finished, so menu settings and the log are kept. If the game is still
+ * running WATCH_WAIT_MS later it is ended. Before the window exists there is nothing to save, so the game just ends. Read once, at the very start of main (gsgl_watch_program). From the Dave
  * Mirra 2 runtime (BMX2_WATCH_PID). */
 #define WATCH_WAIT_MS 10000
 /* The watch thread never takes the CRT's stderr lock: a thread hung while holding it must not hold up the fallback

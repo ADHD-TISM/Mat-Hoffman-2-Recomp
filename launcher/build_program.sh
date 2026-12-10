@@ -71,6 +71,8 @@ rm -rf "$WORK/onedir"
   --add-data "$(w "$WORK/release_tag.txt"):." --add-data "$(w "$WORK/THIRD_PARTY_NOTICES.txt"):." --add-data "$(w "$(pwd)/game.json"):." \
   --distpath "$(w "$WORK/onedir")" --workpath "$(w "$WORK")" --specpath "$(w "$WORK")" ps2launcher.py
 [ -f "$WORK/onedir/$PROG/$PROG.exe" ] && [ -d "$WORK/onedir/$PROG/_internal" ] || { echo "PyInstaller made no $PROG.exe with _internal" >&2; exit 2; }
+# every one-folder PyInstaller program has a folder of that name
+[ ! -e "$OUT/_internal" ] || [ -f "$OUT/$PROG.exe" ] || { echo "$OUT/_internal belongs to another program: choose another DIST" >&2; exit 2; }
 rm -rf "$OUT/_internal" "$OUT/$PROG.exe"
 mv "$WORK/onedir/$PROG/$PROG.exe" "$WORK/onedir/$PROG/_internal" "$OUT/"
 echo "built $OUT/$PROG.exe with _internal"

@@ -115,8 +115,9 @@ that backup.
   open an issue with the address from the message and what you were doing.
   The address is also written to `game\missing_entries.txt`.
 - **A message box says the game stopped because of an error:** attach
-  `game\mh2.log` and `game\mh2_crash.dmp` to an issue. After another Play,
-  that log is `game\mh2.1.log` (`mh2.prev.log` with the windowed launcher).
+  `game\mh2.log` and `game\mh2_crash.dmp` to an issue. Those files can show folder names, with your Windows user name in them, and
+  hold pieces of the game's memory, so look before you post them. After another
+  Play, that log is `game\mh2.1.log` (`mh2.prev.log` with the windowed launcher).
 - **The game closes without a message:** `game\mh2.log` holds the game's own
   messages. Attach its last lines to an issue.
 
@@ -133,7 +134,8 @@ The launcher does all of this for you. To work on the code directly:
   kernel.
 - `mhrecomp/regen.sh` and `mhrecomp/build.sh` regenerate the code and build
   `mh2.exe` with clang. They expect the disc's files extracted to `disc\`
-  next to `mhrecomp\` (`tools/isoextract.py`).
+  next to `mhrecomp\` (`tools/isoextract.py`), and the sound driver and VU1
+  code in `gen_iop\` and `gen_vu\` (`tools/recomp_iop.py`, `recomp_vu.py`).
 - `mhrecomp/NOTES.md` holds the research notes, test routes and current state.
 - `launcher/ps2launcher.py` is the program RecompLauncher runs (shared with the
   WRC project, unchanged); `launcher/game.json` is this game's profile for it.

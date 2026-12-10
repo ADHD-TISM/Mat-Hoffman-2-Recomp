@@ -384,6 +384,13 @@ static void log_call(u32 fn, const u8 *b, int r) {
     else LOG("mc: fn %u %08x %08x %08x %08x -> %d\n", fn, rd(b, 0), rd(b, 12), rd(b, 16), rd(b, 20), r);
 }
 
+/* A save may be going on: a file is open to be written, or the card changed in the last 2 seconds of game time. */
+static u64 changed_at;
+int mc_saving(void) {
+    for (int k = 0; k < 32; k++) if (fds[k] && fd_path[k][0]) return 1;
+    return changed_at && g_frame - changed_at < 120;
+}
+
 /* Write protection for the rest of the run (main.c: the MH2_UNLOCK picker loaded a
  * level past the game's eight Session slots, so its result tables may be wrong).
  * Every call that would change the card answers "access denied"; reads still work. */
@@ -404,7 +411,7 @@ void mc_rpc(u32 fn, u8 *b) {
     }
     if (!mc_locked) {
         safe_start(); undo_expire();
-        if ((fn == 2 && ((rd(b, 8) & 3) != 1 || (rd(b, 8) & 0x640))) || (fn == 14 && (rd(b, 8) & 0x10)) || fn == 15) backup_card();
+        if ((fn == 2 && ((rd(b, 8) & 3) != 1 || (rd(b, 8) & 0x640))) || (fn == 14 && (rd(b, 8) & 0x10)) || fn == 15 || fn == 6) { if (fn != 6) backup_card(); changed_at = g_frame; }
     }
     switch (fn) {
     case 254: wr(b, 0, 0); wr(b, 4, 0x20a); wr(b, 8, 0x20e); return;           /* versions: mcserv 2.10, mcman 2.14 */

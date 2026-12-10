@@ -562,3 +562,15 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   checked with and without a window. The launcher keeps the last run's log as
   mh2.prev.log. Not covered: exit() paths such as missing code (they have
   their own messages).
+
+## RecompLauncher package and v0.1.0 (2026-12-10, not published)
+- launcher/ps2launcher.py + mkmanifest.py are WRC's, unchanged (keep them the
+  same); game.json is this game's profile. Build the zip with
+  PYI_SRC=<MSVC-built PyInstaller tree> sh launcher/release.sh v0.1.0 (it wants
+  the tag on HEAD, here and on GitHub; TRY_RELEASE=1 skips that).
+- Closing the window (also Close Game, which posts WM_CLOSE) waits for a save
+  to finish, 5 s at most (mc_saving). Checked: closed between the two files of
+  a results-screen save, both were written first.
+- Exit codes: 5 OpenGL, 7 disc (the launcher's), 8 already running.
+- Known: a second Play while the game runs truncates the first one's mh2.log
+  (ps2launcher.py, WRC too); paths outside Windows' code page do not open.
