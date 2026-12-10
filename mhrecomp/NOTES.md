@@ -551,7 +551,7 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
 - Not covered: the two files of a save are safe one by one, not as a pair. A
   written file is on the card only after Close (the game always closes, and
   never calls Flush). Names with '!' are deleted at once.
-- tools/test_mc.c: 36 checks, with runs killed during a save. Run it from an
+- tools/test_mc.c: 38 checks, with runs killed during a save. Run it from an
   empty folder. In the game: road trip start and a results-screen save
   (overwrite) give the same 19 files, byte for byte, as the build before.
 - Results-screen save by script: fresh-card route (see Saves), no buttons

@@ -134,6 +134,9 @@ int main(int argc, char **argv) {
     check(holds(F, "b4") && holds("memcard\\backup1\\DIR\\F", "b3") && holds("memcard\\backup2\\DIR\\F", "b2") &&
           holds("memcard\\backup3\\DIR\\F", "b1"), "the 3 newest runs are backed up");
     check(!there("memcard\\backup.new"), "no half backup is left");
+    _mkdir("memcard\\stage0.tmp"); mc_delete("/DIR/F");
+    check(mc_open("/DIR/F", 0x202) < 0 && holds(F, "b4"), "a save that cannot start: the deleted file comes back");
+    _rmdir("memcard\\stage0.tmp");
     step("start"); check(holds("memcard\\backup1\\DIR\\F", "b3"), "a run that does not save makes no backup");
 
     HANDLE held = CreateFileA("memcard\\backup3\\DIR\\F", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
@@ -143,6 +146,7 @@ int main(int argc, char **argv) {
     check(holds("memcard\\backup1\\DIR\\F", "b5") && holds("memcard\\backup2\\DIR\\F", "b3") && holds("memcard\\backup3\\DIR\\F", "b2"), "... and the next run moves them up");
     _mkdir("outside"); { FILE *m = fopen("outside\\keep", "w"); if (m) fclose(m); }
     rename("memcard\\backup3", "memcard\\b3"); system("mklink /J memcard\\backup3 outside >nul");
+    check(there("memcard\\backup3\\keep"), "(the link works)");
     step("save=b7");
     check(there("outside\\keep") && holds("memcard\\backup1\\DIR\\F", "b6"), "a backup folder that is a link: what it points to stays");
     check(step("claim") == 1, "a run takes the card");

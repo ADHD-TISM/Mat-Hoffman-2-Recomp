@@ -176,7 +176,7 @@ static void backup_card(void) {   /* before a change to the card: once a run */
     static const char *const b[] = { MC_ROOT "\\backup.new", MC_ROOT "\\backup1", MC_ROOT "\\backup2", MC_ROOT "\\backup3" };
     if (there(b[2])) remove_tree(b[3]);   /* a gap (an earlier stop) needs no room made */
     for (int i = 2; i >= 0 && ok; i--) if (there(b[i])) ok = !there(b[i + 1]) && !rename(b[i], b[i + 1]);
-    if (!ok) { remove_tree(b[0]); LOG("mc: the card backups could not be moved up (a file in use?): no new one this run\n"); }
+    if (!ok) LOG("mc: the card backups could not be moved up (a file in use?): the newest is %s until the next run\n", there(b[0]) ? b[0] : b[1]);
     else LOG("mc: the card is backed up in " MC_ROOT "\\backup1 (%d files)\n", files);
 }
 /* The card belongs to one running copy of the game: two would mix their stage files up.
@@ -222,7 +222,7 @@ static int mc_close(int k) {
     remove(tmp);
     LOG("mc: %s could not be written (host disk full?), reported as card full\n", hp);
     if (u >= 0) { char up[2100]; if (undo_path(hp, up, sizeof up)) undo_restore(up, hp); undo[u].path[0] = 0; }
-    return FULL;
+    return mc_locked ? DENIED : FULL;
 }
 
 static int wild(const char *pat, const char *s) {
@@ -367,7 +367,11 @@ static int mc_open(int port, const char *path, u32 mode) {
         if (m[0] == 'r' && !CopyFileA(hp, tmp, FALSE)) return GetLastError() == ERROR_DISK_FULL ? FULL : DENIED;
     }
     FILE *f = fopen(wr_mode ? tmp : hp, m);
-    if (!f) return exists ? DENIED : NOENTRY;
+    if (!f) {
+        int i = wr_mode ? undo_find(hp) : -1; char up[2100];   /* deleted to be saved again, and that cannot start: it comes back */
+        if (i >= 0) { if (undo_path(hp, up, sizeof up)) undo_restore(up, hp); undo[i].path[0] = 0; }
+        return exists ? DENIED : NOENTRY;
+    }
     fds[k] = f;
     snprintf(fd_path[k], sizeof fd_path[k], "%s", wr_mode ? hp : "");
     fd_new[k] = wr_mode && m[0] == 'w'; fd_dirty[k] = fd_bad[k] = fd_tflags[k] = 0;
