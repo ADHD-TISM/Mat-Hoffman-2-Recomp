@@ -138,7 +138,7 @@ The launcher does all of this for you. To work on the code directly:
   code in `gen_iop\` and `gen_vu\` (`tools/recomp_iop.py`, `recomp_vu.py`).
 - `mhrecomp/NOTES.md` holds the research notes, test routes and current state.
 - `launcher/ps2launcher.py` is the program RecompLauncher runs (shared with the
-  WRC project, unchanged); `launcher/game.json` is this game's profile for it.
+  WRC project); `launcher/game.json` is this game's profile for it.
   `python -I launcher/mkmanifest.py` writes `recomplauncher.json` from the
   profile, and `sh launcher/release.sh v1.2.3` packs a release zip: that
   launcher with the official embeddable Python, which is signed, so virus

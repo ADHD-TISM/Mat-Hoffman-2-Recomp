@@ -1217,7 +1217,7 @@ def attach_std_streams():
         streams = []
     out = streams[0] if streams else None
     err = streams[1] if len(streams) > 1 else None
-    sink = None if (out and err) else open(os.devnull, "w")
+    sink = None if (out and err) else open(os.devnull, "w", encoding="utf-8", errors="replace")
     sys.stdout = out or err or sink
     sys.stderr = err or out or sink
 

@@ -564,8 +564,8 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   their own messages).
 
 ## RecompLauncher package (v0.1.0 released 2026-12-10)
-- launcher/ps2launcher.py + mkmanifest.py are WRC's, unchanged (keep them the
-  same); game.json is this game's profile. Build the zip with
+- launcher/ps2launcher.py + mkmanifest.py are WRC's (keep them the same; until
+  WRC takes them, the UTF-8 fixes in attach_std_streams are only here); game.json is this game's profile. Build the zip with
   PY_EMBED_ZIP=<python-3.12.8-embed-amd64.zip> sh launcher/release.sh v0.1.1 (it
   wants the tag on HEAD, here and on GitHub; TRY_RELEASE=1 skips that).
 - After v0.1.0 the zip holds the signed embeddable Python instead of a

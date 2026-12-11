@@ -18,7 +18,7 @@ def build(g):
     # "runner": "python": the release ships the official embeddable Python (signed by the Python Software
     # Foundation) in python/ and runs ps2launcher.py with its windowless pythonw.exe: no unsigned program in the
     # release, which virus scanners flagged (a PyInstaller program: 3/70 on VirusTotal, this: 0). Otherwise the
-    # release ships the PyInstaller program "<program>.exe" (build_exe.sh).
+    # release ships the PyInstaller program "<program>.exe" (build_program.sh).
     if g.get("runner") == "python":
         # pythonw.exe under the game's name: RecompLauncher's Play refuses while a program of the same file name
         # runs, and pythonw.exe is common (mkrelease.py renames it in the zip)
