@@ -157,22 +157,34 @@ int main(int argc, char **argv) {
     step("save=b7");
     check(there("outside\\keep") && holds("memcard\\backup1\\DIR\\F", "b6"), "a backup folder that is a link: what it points to stays");
 
-    /* a host file whose name takes more than 260 bytes in UTF-8 (90 letters of 3 bytes): it ended the game */
-    wchar_t odd[91], wp[200]; for (int i = 0; i < 90; i++) odd[i] = 0x6f22;
-    odd[90] = 0;
-    int utf8 = GetACP() == CP_UTF8, before = step("list");
-    swprintf(wp, 200, L"memcard\\mc0\\DIR\\%ls", odd);
-    HANDLE w = CreateFileW(wp, GENERIC_WRITE, 0, NULL, CREATE_NEW, 0, NULL); CloseHandle(w);
-    check(w != INVALID_HANDLE_VALUE, "(a file with a long name in other letters is made)");
-    check(before > 2 && before < 8 && step("list") == before + utf8, utf8 ? "the card with it is listed" : "the card with it is listed without it (code page not UTF-8)");
-    check(step("save=b8") == 0 && holds(F, "b8") && holds("memcard\\backup1\\DIR\\F", "b7"), "a save and a backup with it");
-    swprintf(wp, 200, L"memcard\\backup1\\DIR\\%ls", odd);
-    check(there_w(wp) == utf8, utf8 ? "it is in the backup" : "it is not in the backup (code page not UTF-8)");
+    /* a host file whose name takes more than 260 bytes in UTF-8 (90 letters of 3 bytes): it ended the game. A second
+     * one, which sorts before the saves, must not end a scan early. The card calls see them only if the code page has
+     * their letters; the backups take them along always. */
+    wchar_t odd[2][96], wp[200], wu[200];
+    for (int o = 0; o < 2; o++) { int n = 0; if (o) odd[o][n++] = 'A'; while (n < 90) odd[o][n++] = 0x6f22; odd[o][n] = 0; }
+    char mb[400]; BOOL lossy = FALSE;
+    int utf8 = GetACP() == CP_UTF8;
+    int seen = WideCharToMultiByte(CP_ACP, utf8 ? 0 : WC_NO_BEST_FIT_CHARS, odd[0], -1, mb, sizeof mb, NULL, utf8 ? NULL : &lossy) > 0 && !lossy;
+    int before = step("list");
+    for (int o = 0; o < 2; o++) {
+        swprintf(wp, 200, L"memcard\\mc0\\DIR\\%ls", odd[o]);
+        HANDLE w = CreateFileW(wp, GENERIC_WRITE, 0, NULL, CREATE_NEW, 0, NULL);
+        check(w != INVALID_HANDLE_VALUE, "(a file with a long name in other letters is made)"); CloseHandle(w);
+    }
+    check(before > 2 && before < 7 && step("list") == before + 2 * seen, seen ? "the card with them is listed" : "the card with them is listed without them (letters not in the code page)");
+    check(step("save=b8") == 0 && holds(F, "b8") && holds("memcard\\backup1\\DIR\\F", "b7") && holds("memcard\\backup1\\DIR\\F2", "keep"), "a save and a backup with them");
+    for (int o = 0; o < 2; o++) { swprintf(wp, 200, L"memcard\\backup1\\DIR\\%ls", odd[o]); check(there_w(wp), "the backup has every file, whatever its name"); }
     for (int i = 0; i < 4; i++) { char s[16]; snprintf(s, sizeof s, "save=c%d", i); step(s); }
-    check(holds("memcard\\backup1\\DIR\\F", "c2") && holds("memcard\\backup3\\DIR\\F", "c0") && !there("memcard\\backup.new"), "backups that hold it are removed in turn");
-    wchar_t wu[200]; swprintf(wu, 200, L"memcard\\undo\\mc0!DIR!%ls", odd); swprintf(wp, 200, L"memcard\\mc0\\DIR\\%ls", odd);
-    _mkdir("memcard\\undo"); check(MoveFileW(wp, wu) && step("start") == 0 && there_w(wp) == utf8, utf8 ? "a deleted one comes back" : "a deleted one stays aside (code page not UTF-8)");
-    DeleteFileW(wp); DeleteFileW(wu);
+    check(holds("memcard\\backup1\\DIR\\F", "c2") && holds("memcard\\backup3\\DIR\\F", "c0") && !there("memcard\\backup.new"), "backups that hold them are removed in turn");
+    swprintf(wu, 200, L"memcard\\undo\\mc0!DIR!%ls", odd[0]); swprintf(wp, 200, L"memcard\\mc0\\DIR\\%ls", odd[0]);
+    _mkdir("memcard\\undo");
+    check(MoveFileW(wp, wu) && step("start") == 0 && there_w(wp) == seen, seen ? "a deleted one comes back" : "a deleted one stays aside (letters not in the code page)");
+    DeleteFileW(wp); DeleteFileW(wu); swprintf(wp, 200, L"memcard\\mc0\\DIR\\%ls", odd[1]); DeleteFileW(wp);
+
+    HANDLE busy = CreateFileA(F2, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);   /* cannot be copied */
+    step("save=d0"); CloseHandle(busy);
+    check(busy != INVALID_HANDLE_VALUE && holds(F, "d0") && holds("memcard\\backup1\\DIR\\F", "c2") && holds("memcard\\backup2\\DIR\\F", "c1") && holds("memcard\\backup3\\DIR\\F", "c0"),
+          "a card that cannot be read whole: the save works, no backup is replaced");
 
     step("save=b7");
     check(step("claim") == 1, "a run takes the card");

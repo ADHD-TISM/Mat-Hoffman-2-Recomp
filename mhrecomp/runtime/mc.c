@@ -131,7 +131,7 @@ static int safe_delete(const char *hp) {
 /* A folder scan with the wide API: _findfirst/_findnext keep a name in 260 bytes, and a host file whose name is longer
  * in the code page (UTF-8 under utf8.manifest: 90 kanji) ended the game (0xc0000409). Names are given in the code page
  * the narrow calls use; one that does not fit, or cannot be written in it exactly (it would name another file), is
- * left out and counted: no PS2 save has one. From WRC. */
+ * left out and counted: no PS2 save has one. From WRC. The card's backups do not need a name at all: copy_tree, below. */
 typedef struct { HANDLE h; WIN32_FIND_DATAW w; char name[1024]; int dir, skipped; u64 size; } dscan;
 static int scan_name(dscan *s) {
     int n; BOOL lossy = FALSE;
@@ -160,55 +160,60 @@ static void scan_close(dscan *s) { if (s->h != INVALID_HANDLE_VALUE) FindClose(s
 /* dir\name; 0 = too long */
 static int join(char *out, size_t n, const char *dir, const char *name) { int k = snprintf(out, n, "%s\\%s", dir, name); return k >= 0 && (size_t)k < n; }
 
-static int real_dir(const dscan *f) {   /* a folder, and not a link to one */
-    return f->dir && !(f->w.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT);
-}
 static int dots(const char *s) { return !strcmp(s, ".") || !strcmp(s, ".."); }
 static int there(const char *p) { return GetFileAttributesA(p) != INVALID_FILE_ATTRIBUTES; }
-static void remove_tree(const char *dir) {
-    DWORD at = GetFileAttributesA(dir);
-    if (at != INVALID_FILE_ATTRIBUTES && (at & FILE_ATTRIBUTE_REPARSE_POINT)) { _rmdir(dir); return; }   /* a link: only the link goes */
-    dscan f;
-    if (scan_first(&f, dir)) {
-        do {
-            char p[2100];
-            if (dots(f.name) || !join(p, sizeof p, dir, f.name)) continue;
-            if (real_dir(&f)) remove_tree(p); else remove(p);
-        } while (scan_next(&f));
-    }
-    scan_close(&f);
-    _rmdir(dir);
+/* The backups copy and remove whole folders with the wide API only, so every file is taken along whatever its name. */
+static int wdots(const wchar_t *s) { return !wcscmp(s, L".") || !wcscmp(s, L".."); }
+static int wjoin(wchar_t *out, size_t n, const wchar_t *dir, const wchar_t *name) { return swprintf(out, n, L"%ls\\%ls", dir, name) >= 0; }   /* 0 = too long */
+static int real_dir(const WIN32_FIND_DATAW *w) {   /* a folder, and not a link to one */
+    return (w->dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && !(w->dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT);
 }
-static int copy_tree(const char *from, const char *to, int *files) {
-    dscan f;
-    if (_mkdir(to)) return 0;
-    int ok = scan_first(&f, from);      /* a folder has at least "." */
-    if (ok) {
+static void remove_tree(const wchar_t *dir) {
+    DWORD at = GetFileAttributesW(dir);
+    if (at != INVALID_FILE_ATTRIBUTES && (at & FILE_ATTRIBUTE_REPARSE_POINT)) { RemoveDirectoryW(dir); return; }   /* a link: only the link goes */
+    wchar_t p[1100]; WIN32_FIND_DATAW w;
+    HANDLE h = wjoin(p, 1100, dir, L"*") ? FindFirstFileW(p, &w) : INVALID_HANDLE_VALUE;
+    if (h != INVALID_HANDLE_VALUE) {
         do {
-            char a[2100], b[2100];
-            if (dots(f.name)) continue;
-            if (!join(a, sizeof a, from, f.name) || !join(b, sizeof b, to, f.name)) ok = 0;
-            else if (real_dir(&f)) ok = copy_tree(a, b, files);
-            else if (!f.dir) { ok = CopyFileA(a, b, TRUE) != 0; ++*files; }
-        } while (ok && scan_next(&f));
+            if (wdots(w.cFileName) || !wjoin(p, 1100, dir, w.cFileName)) continue;
+            if (real_dir(&w)) remove_tree(p); else DeleteFileW(p);
+        } while (FindNextFileW(h, &w));
+        FindClose(h);
     }
-    scan_close(&f);
-    if (f.skipped) LOG("mc: %d file(s) in %s have a name this Windows cannot use: not backed up\n", f.skipped, from);
+    RemoveDirectoryW(dir);
+}
+/* 1 = all of it is copied (links are left out) */
+static int copy_tree(const wchar_t *from, const wchar_t *to, int *files) {
+    wchar_t a[1100], b[1100]; WIN32_FIND_DATAW w;
+    if (!CreateDirectoryW(to, NULL) || !wjoin(a, 1100, from, L"*")) return 0;
+    HANDLE h = FindFirstFileW(a, &w);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    int ok = 1, more;
+    do {
+        if (!wdots(w.cFileName)) {
+            if (!wjoin(a, 1100, from, w.cFileName) || !wjoin(b, 1100, to, w.cFileName)) ok = 0;
+            else if (real_dir(&w)) ok = copy_tree(a, b, files);
+            else if (!(w.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) { ok = CopyFileW(a, b, TRUE) != 0; ++*files; }
+        }
+        more = ok && FindNextFileW(h, &w);
+    } while (more);
+    if (ok && GetLastError() != ERROR_NO_MORE_FILES) ok = 0;   /* the folder could not be read to its end */
+    FindClose(h);
     return ok;
 }
 static void backup_card(void) {   /* before a change to the card: once a run */
     static int done; if (done) return; done = 1;
     int files = 0;
-    remove_tree(MC_ROOT "\\backup.new");
-    int ok = copy_tree(MC_ROOT "\\mc0", MC_ROOT "\\backup.new", &files);
+    remove_tree(L"" MC_ROOT "\\backup.new");
+    int ok = copy_tree(L"" MC_ROOT "\\mc0", L"" MC_ROOT "\\backup.new", &files);
     if (!ok || !files) {          /* an empty card needs no backup */
-        remove_tree(MC_ROOT "\\backup.new");
+        remove_tree(L"" MC_ROOT "\\backup.new");
         if (!ok) LOG("mc: the card could not be backed up (the older backups are kept)\n");
         return;
     }
     /* one step at a time: a step that fails (a file in use) stops it, and the next run tries again */
     static const char *const b[] = { MC_ROOT "\\backup.new", MC_ROOT "\\backup1", MC_ROOT "\\backup2", MC_ROOT "\\backup3" };
-    if (there(b[2])) remove_tree(b[3]);   /* a gap (an earlier stop) needs no room made */
+    if (there(b[2])) remove_tree(L"" MC_ROOT "\\backup3");   /* a gap (an earlier stop) needs no room made */
     for (int i = 2; i >= 0 && ok; i--) if (there(b[i])) ok = !there(b[i + 1]) && !rename(b[i], b[i + 1]);
     if (!ok) LOG("mc: the card backups could not be moved up (a file in use?): the newest is %s until the next run\n", there(b[0]) ? b[0] : b[1]);
     else LOG("mc: the card is backed up in " MC_ROOT "\\backup1 (%d files)\n", files);
@@ -234,6 +239,7 @@ static void safe_start(void) {
         } while (scan_next(&f));
     }
     scan_close(&f);
+    if (f.skipped) LOG("mc: %d item(s) in " UNDO_DIR " have a name this Windows cannot use: they stay there\n", f.skipped);
     for (int k = 0; k < 32; k++) { char t[64]; stage_path(k, t, sizeof t); remove(t); }
 }
 
