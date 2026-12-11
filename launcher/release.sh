@@ -1,11 +1,13 @@
 #!/bin/sh
-# Pack a release: <Program>-<version>-Windows-x64.zip with "<program>.exe" and its _internal folder (the program
-# needs both), recomplauncher.json (RecompLauncher installs from it), LICENSE.txt and
-# THIRD_PARTY_NOTICES.txt at the top.
+# Pack a release: <Program>-<version>-Windows-x64.zip. With "runner": "python" in game.json (as here): the official
+# embeddable Python, ps2launcher.py and game.json (mkrelease.py); set PY_EMBED_ZIP=<python.org's embeddable zip> or
+# PY_EMBED_DIR=<that zip unpacked by the launcher, tools/python>, both checked. Otherwise: "<program>.exe" and its
+# _internal folder (PyInstaller, build_program.sh). Both with recomplauncher.json (RecompLauncher installs from it),
+# LICENSE.txt and THIRD_PARTY_NOTICES.txt at the top.
 # Attach it to the GitHub release of the same tag.
 # usage: sh launcher/release.sh v1.2.3 [out folder]      (out folder: launcher/dist)
 # Players' setup step downloads the project at this tag, so the tag must be HEAD, here and on GitHub
-# (TRY_RELEASE=1 skips those checks, for a test zip that is never published). Needs what build_program.sh needs.
+# (TRY_RELEASE=1 skips those checks, for a test zip that is never published).
 set -e
 w() { cygpath -w "$1" 2>/dev/null || echo "$1"; }   # Git Bash does not convert a path with ' or ( in it
 V=${1:?usage: sh launcher/release.sh <version, like v1.2.3> [out folder]}
@@ -30,6 +32,18 @@ OUT=${2:-$(dirname -- "$0")/dist}
 mkdir -p "$OUT"
 OUT=$(CDPATH= cd -- "$OUT" && pwd)
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+RUNNER=$("${PYTHON:-python}" -I -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("runner", ""))' "$(w "$HERE/game.json")")
+if [ "$RUNNER" = python ]; then
+    if [ -n "$PY_EMBED_ZIP" ]; then
+        set -- --python-zip "$(w "$PY_EMBED_ZIP")"
+    elif [ -n "$PY_EMBED_DIR" ]; then
+        set -- --python-dir "$(w "$PY_EMBED_DIR")"
+    else
+        echo "set PY_EMBED_ZIP or PY_EMBED_DIR (the embeddable Python to ship)" >&2; exit 2
+    fi
+    "${PYTHON:-python}" -I "$(w "$HERE/mkrelease.py")" "$V" "$(w "$OUT")" "$@"
+    exit 0
+fi
 RELEASE_TAG="$V" DIST="$OUT" sh "$HERE/build_program.sh"
 PROG=$("${PYTHON:-python}" -I -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["program"])' "$(w "$HERE/game.json")")
 cp "$HERE/../LICENSE" "$OUT/LICENSE.txt"

@@ -26,9 +26,11 @@
   ],
   "start": {
     "program": [
-      "Mat Hoffman Pro BMX 2.exe"
+      "python/Mat Hoffman Pro BMX 2.exe"
     ],
     "args": [
+      "-I",
+      "{install}/ps2launcher.py",
       "--root",
       "{data}",
       "--disc={input:game}",
@@ -37,9 +39,11 @@
   },
   "prepare": {
     "program": [
-      "Mat Hoffman Pro BMX 2.exe"
+      "python/Mat Hoffman Pro BMX 2.exe"
     ],
     "args": [
+      "-I",
+      "{install}/ps2launcher.py",
       "--root",
       "{data}",
       "--disc={input:game}",
@@ -53,7 +57,7 @@
       {
         "id": "downloads",
         "label": "Download the build tools and the project's source",
-        "note": "From GitHub and python.org, kept in the game's folder: this project's source, the llvm-mingw C compiler and a small Python for the code translators (about 200 MB).",
+        "note": "From GitHub, kept in the game's folder: this project's source and the llvm-mingw C compiler (about 190 MB).",
         "required": true,
         "os": [
           "windows"

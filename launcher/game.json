@@ -3,6 +3,7 @@
  "launcher_version": "1",
  "name": "Mat Hoffman's Pro BMX 2",
  "program": "Mat Hoffman Pro BMX 2",
+ "runner": "python",
  "serial": "SLUS-20335",
  "elf": "SLUS_203.35",
  "disc_label": "Your Mat Hoffman's Pro BMX 2 disc image (USA, SLUS-20335, version 1.00): an .iso, or a .bin with its .cue.",

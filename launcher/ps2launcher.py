@@ -128,8 +128,16 @@ class Paths:
 
     @property
     def tool_python(self):
-        """Python for the code generators: the downloaded one in the packaged program, else this Python."""
-        return os.path.join(self.pydir, "python.exe") if FROZEN else sys.executable
+        """Python for the code generators: the downloaded one in the packaged program, else this Python (its
+        python.exe when this is pythonw.exe, the windowless one a release starts this file with)."""
+        if FROZEN:
+            return os.path.join(self.pydir, "python.exe")
+        exe = sys.executable
+        if os.path.basename(exe).lower() != "python.exe":     # pythonw.exe, renamed in a release (mkrelease.py)
+            con = os.path.join(os.path.dirname(exe), "python.exe")
+            if os.path.isfile(con):
+                return con
+        return exe
 
 
 class Config:
@@ -433,15 +441,21 @@ def latest_tag(log, strict=False):
 
 def release_tag():
     """The project version a packaged release was made with (release.sh packs it in), or None."""
-    if not FROZEN:
-        tag = os.environ.get("PS2L_RELEASE_TAG", "").strip()
-        return tag if tag.startswith("v") and version_tuple(tag) else None
-    try:
-        with open(os.path.join(getattr(sys, "_MEIPASS", ""), "release_tag.txt"), encoding="ascii") as f:
+    here = getattr(sys, "_MEIPASS", "") if FROZEN else os.path.dirname(os.path.abspath(__file__))
+    try:      # packed in (PyInstaller), or next to this file (a release that runs it with the embedded Python)
+        with open(os.path.join(here, "release_tag.txt"), encoding="ascii") as f:
             tag = f.read().strip()
         return tag if tag.startswith("v") and version_tuple(tag) else None
+    except FileNotFoundError:
+        pass
     except (OSError, ValueError):
         return None
+    if FROZEN:
+        return None
+    # a run from source with no release_tag.txt (a developer's): PS2L_RELEASE_TAG; a release's own file always
+    # wins over a variable it inherits (Codex)
+    tag = os.environ.get("PS2L_RELEASE_TAG", "").strip()
+    return tag if tag.startswith("v") and version_tuple(tag) else None
 
 
 def install_project(P, C, log, force=False, want=None):

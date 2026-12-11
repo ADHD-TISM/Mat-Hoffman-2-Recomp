@@ -38,9 +38,8 @@ message box (see Troubleshooting).
 - Your own disc image of **Mat Hoffman's Pro BMX 2, USA (SLUS-20335),
   version 1.00**: an `.iso`, or a `.bin` + `.cue`. Other regions do not work.
 
-Setting the game up downloads a C compiler, a small Python and this project's
-source into the game's own folder (about 200 MB) and writes nothing outside
-it.
+Setting the game up downloads a C compiler and this project's source into the
+game's own folder (about 190 MB) and writes nothing outside it.
 
 ## Install and play
 
@@ -140,12 +139,16 @@ The launcher does all of this for you. To work on the code directly:
 - `launcher/ps2launcher.py` is the program RecompLauncher runs (shared with the
   WRC project, unchanged); `launcher/game.json` is this game's profile for it.
   `python -I launcher/mkmanifest.py` writes `recomplauncher.json` from the
-  profile, and `sh launcher/release.sh v1.2.3` packs a release zip.
+  profile, and `sh launcher/release.sh v1.2.3` packs a release zip: that
+  launcher with the official embeddable Python, which is signed, so virus
+  scanners flag it less than a packed program. It takes
+  `PY_EMBED_ZIP=<python.org's embeddable zip>`, or `PY_EMBED_DIR=<that zip
+  unpacked by the launcher, tools\python>`.
 - `launcher/mh2launcher.py` is the launcher with a window;
   `launcher/build_exe.sh` packs it.
-- Both packing scripts need PyInstaller, and take `PYI_SRC=<a PyInstaller
-  source tree with a bootloader built from source>`: virus scanners flag its
-  prebuilt bootloader more often.
+- `build_exe.sh` needs PyInstaller, and takes `PYI_SRC=<a PyInstaller source
+  tree with a bootloader built from source>`: virus scanners flag its prebuilt
+  bootloader more often.
 
 Never commit game data: no disc images, extracted files or generated code.
 The `.gitignore` only lets source files in.

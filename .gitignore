@@ -30,6 +30,7 @@
 !/launcher/ps2launcher.py
 !/launcher/game.json
 !/launcher/mkmanifest.py
+!/launcher/mkrelease.py
 !/launcher/test_ps2launcher.py
 !/launcher/build_program.sh
 !/launcher/release.sh

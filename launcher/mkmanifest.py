@@ -15,6 +15,20 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 def build(g):
     prog = g["program"]
+    # "runner": "python": the release ships the official embeddable Python (signed by the Python Software
+    # Foundation) in python/ and runs ps2launcher.py with its windowless pythonw.exe: no unsigned program in the
+    # release, which virus scanners flagged (a PyInstaller program: 3/70 on VirusTotal, this: 0). Otherwise the
+    # release ships the PyInstaller program "<program>.exe" (build_exe.sh).
+    if g.get("runner") == "python":
+        # pythonw.exe under the game's name: RecompLauncher's Play refuses while a program of the same file name
+        # runs, and pythonw.exe is common (mkrelease.py renames it in the zip)
+        program, pre = ["python/%s.exe" % prog], ["-I", "{install}/ps2launcher.py"]
+        note = ("From GitHub, kept in the game's folder: this project's source and the llvm-mingw C compiler "
+                "(about 190 MB).")
+    else:
+        program, pre = [prog + ".exe"], []
+        note = ("From GitHub and python.org, kept in the game's folder: this project's source, the llvm-mingw C "
+                "compiler and a small Python for the code translators (about 200 MB).")
     m = {
         "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
         "format": 1,
@@ -26,17 +40,16 @@ def build(g):
             "formats": [{"type": "file", "extensions": g.get("disc_extensions", ["iso"])}],
             "check": {"ids": [g["serial"]]},
         }],
-        "start": {"program": [prog + ".exe"], "args": ["--root", "{data}", "--disc={input:game}", "run"]},
+        "start": {"program": program, "args": pre + ["--root", "{data}", "--disc={input:game}", "run"]},
         "prepare": {
-            "program": [prog + ".exe"],
-            "args": ["--root", "{data}", "--disc={input:game}", "prepare"],
+            "program": program,
+            "args": pre + ["--root", "{data}", "--disc={input:game}", "prepare"],
             "label": "Translating the game's code from your disc and building it",
             "done": ["{data}/game/%s" % g["elf"]],
             "options": [{
                 "id": "downloads",
                 "label": "Download the build tools and the project's source",
-                "note": "From GitHub and python.org, kept in the game's folder: this project's source, the "
-                        "llvm-mingw C compiler and a small Python for the code translators (about 200 MB).",
+                "note": note,
                 "required": True,
                 "os": ["windows"],
                 "args": ["--accept-downloads"],

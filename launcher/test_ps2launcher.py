@@ -117,7 +117,78 @@ def main():
         with open(os.path.join(HERE, "..", "recomplauncher.json"), encoding="utf-8") as f:
             shipped = f.read()
         check("recomplauncher.json matches the profile", shipped == mkmanifest.text_of(mkmanifest.build(g)))
-        check("manifest start runs the program", m["start"]["program"] == [g["program"] + ".exe"] and "run" in m["start"]["args"])
+        if g.get("runner") == "python":
+            run = "python/%s.exe" % g["program"]
+            check("the runner has the game's name, not pythonw.exe (RecompLauncher's already-running check)",
+                  m["start"]["program"] == [run] and m["prepare"]["program"] == [run])
+            check("manifest start runs ps2launcher.py",
+                  m["start"]["args"][:2] == ["-I", "{install}/ps2launcher.py"] and m["start"]["args"][-1] == "run")
+            check("manifest prepare runs ps2launcher.py",
+                  m["prepare"]["args"][:2] == ["-I", "{install}/ps2launcher.py"] and m["prepare"]["args"][-1] == "prepare")
+        else:
+            check("manifest start runs the program", m["start"]["program"] == [g["program"] + ".exe"] and "run" in m["start"]["args"])
+
+        # the release zip (runner python): a fake embeddable Python folder, pinned like the real one
+        if g.get("runner") == "python":
+            import hashlib
+            import mkrelease
+            check("the real pin covers HTTPS and the windowless runner",
+                  all(n in mkrelease.PY_FILES for n in ("_ssl.pyd", "libssl-3.dll", "libcrypto-3.dll", "_socket.pyd",
+                                                         "pythonw.exe", "python.exe", "python312._pth", "python312.zip")))
+            pyd = os.path.join(tmp, "pyembed")
+            os.makedirs(pyd)
+            fake = {}
+            for n in ("python.exe", "pythonw.exe", "python312.dll", "python312.zip", "python312._pth", "_ssl.pyd",
+                      "LICENSE.txt"):
+                body = (b"Python licence text" if n == "LICENSE.txt" else n.encode())
+                with open(os.path.join(pyd, n), "wb") as f:
+                    f.write(body)
+                fake[n] = hashlib.sha256(body).hexdigest()
+            with open(os.path.join(pyd, L.TOOL_MARK), "w") as f:
+                f.write(L.PY_NAME + "\n")
+            outd = os.path.join(tmp, "rel")
+            mkrelease.main(["v9.9.9", outd, "--python-dir", pyd], pinned=fake)
+            zp = [os.path.join(outd, n) for n in os.listdir(outd) if n.endswith(".zip")]
+            with zipfile.ZipFile(zp[0]) as zf:
+                names = set(zf.namelist())
+                tag_txt = zf.read("release_tag.txt").decode().strip()
+                runner = zf.read(run)
+            check("release zip has the runner, launcher, profile, tag, manifest and notices",
+                  {run, "python/python.exe", "ps2launcher.py", "game.json", "release_tag.txt",
+                   "recomplauncher.json", "THIRD_PARTY_NOTICES.txt"} <= names)
+            check("the runner is pythonw.exe's bytes, and pythonw.exe itself is not shipped",
+                  runner == b"pythonw.exe" and "python/pythonw.exe" not in names)
+            check("release zip leaves out the launcher's version mark", "python/" + L.TOOL_MARK not in names)
+            check("release zip has no PyInstaller program", not any(n.endswith(".exe") and not n.startswith("python/")
+                                                                   for n in names))
+            check("release zip pins its tag", tag_txt == "v9.9.9")
+            check("release zip has the project's licence, if there is one",
+                  ("LICENSE.txt" in names) == os.path.isfile(os.path.join(HERE, "..", "LICENSE")))
+            os.remove(os.path.join(pyd, "_ssl.pyd"))
+            check("a Python folder missing a pinned file is refused",
+                  raises(lambda: mkrelease.main(["v9.9.9", outd, "--python-dir", pyd], pinned=fake), SystemExit))
+            with open(os.path.join(pyd, "_ssl.pyd"), "wb") as f:
+                f.write(b"changed")
+            check("a Python folder with a changed file is refused",
+                  raises(lambda: mkrelease.main(["v9.9.9", outd, "--python-dir", pyd], pinned=fake), SystemExit))
+            with open(os.path.join(pyd, "_ssl.pyd"), "wb") as f:
+                f.write(b"_ssl.pyd")
+            os.remove(os.path.join(pyd, L.TOOL_MARK))
+            check("an unmarked Python folder is refused",
+                  raises(lambda: mkrelease.main(["v9.9.9", outd, "--python-dir", pyd], pinned=fake), SystemExit))
+
+            # release_tag.txt next to the script wins over an inherited PS2L_RELEASE_TAG
+            src = os.path.join(tmp, "srcrun")
+            os.makedirs(src)
+            shutil.copy(os.path.join(HERE, "ps2launcher.py"), src)
+            shutil.copy(os.path.join(HERE, "game.json"), src)
+            with open(os.path.join(src, "release_tag.txt"), "w") as f:
+                f.write("v1.2.3\n")
+            env = dict(os.environ, PS2L_RELEASE_TAG="v0.0.1")
+            r = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); "
+                                "import ps2launcher; print(ps2launcher.release_tag())", src],
+                               capture_output=True, text=True, env=env)
+            check("the shipped release_tag.txt wins over PS2L_RELEASE_TAG", r.stdout.strip() == "v1.2.3")
         check("manifest prepare done is the ELF in game/", m["prepare"]["done"] == ["{data}/game/%s" % g["elf"]])
         check("manifest checks the serial", m["inputs"][0]["check"]["ids"] == [g["serial"]])
         check("manifest has no invented dumps", "dumps" not in m["inputs"][0] or bool(g.get("dumps")))
