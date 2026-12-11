@@ -863,7 +863,8 @@ def compile_game(P, C, log, progress=None):
     tmp = P.exe + ".new"
     rsp = os.path.join(P.obj, "link.rsp")
     write_rsp(rsp, objs)
-    run([P.clang, "@" + rsp, "-o", tmp] + _link_args(), log, cwd=P.root, env=env)
+    # forward slashes: a link line this long makes clang double the backslashes, and lld then can't open \\server\share
+    run([P.clang, "@" + rsp, "-o", tmp.replace("\\", "/")] + _link_args(), log, cwd=P.root, env=env)
     if not os.path.isfile(P.ini):
         with open(P.ini, "w", encoding="utf-8", newline="\n") as f:
             f.write(default_ini_text())

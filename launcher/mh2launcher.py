@@ -40,7 +40,7 @@ from concurrent.futures import ThreadPoolExecutor
 # The project's online home (GitHub "owner/name"). Empty while it is not published:
 # the launcher then uses the mhrecomp folder next to it and Update says so.
 REPO = "ADHD-TISM/Mat-Hoffman-2-Recomp"
-LAUNCHER_VERSION = "3"
+LAUNCHER_VERSION = "4"
 
 GAME_NAME = "Mat Hoffman's Pro BMX 2"
 DISC_DIR = GAME_NAME        # the folder next to the launcher where people put their disc image
@@ -863,7 +863,8 @@ def compile_game(P, C, log, progress=None):
         tmp = P.exe + ".new"
         rsp = os.path.join(P.obj, "link.rsp")
         write_rsp(rsp, objs)
-        run([P.clang, "@" + rsp, "-o", tmp] + LINK, log, cwd=P.root, env=env)
+        # forward slashes: a link line this long makes clang double the backslashes, and lld then can't open \\server\share
+        run([P.clang, "@" + rsp, "-o", tmp.replace("\\", "/")] + LINK, log, cwd=P.root, env=env)
         try:
             os.replace(tmp, P.exe)
         except OSError:
