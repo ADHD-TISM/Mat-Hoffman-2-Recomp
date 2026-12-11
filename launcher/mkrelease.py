@@ -119,8 +119,8 @@ def main(argv, pinned=PY_FILES):
     tag, out = argv[0], argv[1]
     g = L.GAME
     if g.get("runner") != "python":
-        sys.exit("game.json has no \"runner\": \"python\": use build_exe.sh for a PyInstaller program")
-    if not (tag.startswith("v") and L.version_tuple(tag)):
+        sys.exit("game.json has no \"runner\": \"python\": use build_program.sh for a PyInstaller program")
+    if not (tag.isascii() and tag.startswith("v") and L.version_tuple(tag)):
         sys.exit("the version must look like v1.2.3, not %s" % tag)
     manifest = os.path.join(HERE, "..", "recomplauncher.json")
     with open(manifest, encoding="utf-8") as f:

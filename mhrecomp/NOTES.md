@@ -563,11 +563,14 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   mh2.prev.log. Not covered: exit() paths such as missing code (they have
   their own messages).
 
-## RecompLauncher package and v0.1.0 (2026-12-10, not published)
+## RecompLauncher package (v0.1.0 released 2026-12-10)
 - launcher/ps2launcher.py + mkmanifest.py are WRC's, unchanged (keep them the
   same); game.json is this game's profile. Build the zip with
-  PYI_SRC=<MSVC-built PyInstaller tree> sh launcher/release.sh v0.1.0 (it wants
-  the tag on HEAD, here and on GitHub; TRY_RELEASE=1 skips that).
+  PY_EMBED_ZIP=<python-3.12.8-embed-amd64.zip> sh launcher/release.sh v0.1.1 (it
+  wants the tag on HEAD, here and on GitHub; TRY_RELEASE=1 skips that).
+- After v0.1.0 the zip holds the signed embeddable Python instead of a
+  PyInstaller program (game.json "runner": "python"), as virus scanners flagged
+  that one. v0.1.0 players update through RecompLauncher (not tried yet).
 - Closing the window (also Close Game, which posts WM_CLOSE) waits for a save
   to finish, 5 s at most (mc_saving). Checked: closed between the two files of
   a results-screen save, both were written first.

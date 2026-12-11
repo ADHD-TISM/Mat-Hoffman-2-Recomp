@@ -16,7 +16,7 @@ if ! printf '%s\n' "$V" | grep -Eq '^v[0-9]+(\.[0-9]+)*$'; then
 fi
 if [ "$TRY_RELEASE" != 1 ]; then
     REPO_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-    G() { git -C "$REPO_DIR" "$@"; }
+    G() { git -C "$(w "$REPO_DIR")" "$@"; }
     HEAD=$(G rev-parse HEAD)
     CHANGES=$(G status --porcelain --untracked-files=no)
     [ -z "$CHANGES" ] || { echo "the working tree has changes: commit them first" >&2; exit 2; }

@@ -45,7 +45,8 @@ game's own folder (about 190 MB) and writes nothing outside it.
 
 **With [RecompLauncher](https://recomplauncher.com)**: add the game, pick your
 disc image, and let it set the game up. Setting up takes a few minutes: it
-translates and compiles the game on your PC. Then press Play.
+translates and compiles the game on your PC. Then press Play. Do not skip the
+setup: without it, Play does nothing.
 
 **From a copy of this repository** (developers), there is also a launcher with
 a window of its own. It needs Python 3 with Tk:
@@ -141,9 +142,9 @@ The launcher does all of this for you. To work on the code directly:
   `python -I launcher/mkmanifest.py` writes `recomplauncher.json` from the
   profile, and `sh launcher/release.sh v1.2.3` packs a release zip: that
   launcher with the official embeddable Python, which is signed, so virus
-  scanners flag it less than a packed program. It takes
-  `PY_EMBED_ZIP=<python.org's embeddable zip>`, or `PY_EMBED_DIR=<that zip
-  unpacked by the launcher, tools\python>`.
+  scanners flag it less than a packed program. Set
+  `PY_EMBED_ZIP=<python-3.12.8-embed-amd64.zip>`, from python.org: exactly that
+  version, as every file in it is checked.
 - `launcher/mh2launcher.py` is the launcher with a window;
   `launcher/build_exe.sh` packs it.
 - `build_exe.sh` needs PyInstaller, and takes `PYI_SRC=<a PyInstaller source

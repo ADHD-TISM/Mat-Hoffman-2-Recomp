@@ -299,6 +299,12 @@ def main():
         r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "ps2launcher.py"), "--root", root,
                             "--disc=" + other, "run"], capture_output=True, text=True)
         check("run with another game exits 7", r.returncode == L.BAD_DISC)
+        odd = os.path.join(tmp, "\u0141\u00f3d\u017a \u65e5\u672c.iso")
+        env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
+        r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "ps2launcher.py"), "--root", root,
+                            "--disc=" + odd, "run"], capture_output=True, env=env)
+        check("a missing disc with any letters in its name exits 7, named in UTF-8",
+              r.returncode == L.BAD_DISC and odd.encode("utf-8") in r.stdout)
         r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "ps2launcher.py"), "--root", root, "status"],
                            capture_output=True, text=True)
         check("status runs", r.returncode == 0 and g["serial"] in r.stdout)

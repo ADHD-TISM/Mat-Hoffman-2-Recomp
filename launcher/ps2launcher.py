@@ -1195,6 +1195,11 @@ def attach_std_streams():
     """The packaged program has no console, so Python gives it no stdout and stderr. When whoever started it handed
     it a pipe or a file (RecompLauncher reads the setup step's progress lines that way), write there."""
     if sys.stdout is not None:
+        # run by the release's Python into a pipe: the stream is there, but in Windows' code page, where a path with
+        # another letter raises an error. RecompLauncher reads UTF-8.
+        for st in (sys.stdout, sys.stderr):
+            if hasattr(st, "reconfigure"):
+                st.reconfigure(encoding="utf-8", errors="replace")
         return
     streams = []
     try:
