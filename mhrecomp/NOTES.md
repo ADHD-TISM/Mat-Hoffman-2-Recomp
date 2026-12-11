@@ -564,8 +564,8 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   their own messages).
 
 ## RecompLauncher package (v0.1.0 released 2026-12-10)
-- launcher/ps2launcher.py + mkmanifest.py are WRC's (keep them the same; until
-  WRC takes them, the UTF-8 fixes in attach_std_streams are only here); game.json is this game's profile. Build the zip with
+- launcher/ps2launcher.py + mkmanifest.py are WRC's (keep them the same);
+  game.json is this game's profile. Build the zip with
   PY_EMBED_ZIP=<python-3.12.8-embed-amd64.zip> sh launcher/release.sh v0.1.1 (it
   wants the tag on HEAD, here and on GitHub; TRY_RELEASE=1 skips that).
 - After v0.1.0 the zip holds the signed embeddable Python instead of a
@@ -576,4 +576,7 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   a results-screen save, both were written first.
 - Exit codes: 5 OpenGL, 7 disc (the launcher's), 8 already running.
 - Known: a second Play while the game runs truncates the first one's mh2.log
-  (ps2launcher.py, WRC too); paths outside Windows' code page do not open.
+  (ps2launcher.py, WRC too).
+- Paths with any letters work: runtime/mh2.rc embeds utf8.manifest, which makes
+  the game's code page UTF-8 (Windows 10 1903 and later), as in WRC. Only
+  ps2launcher.py and build.sh link it; mh2launcher.py's builds do not.

@@ -21,7 +21,7 @@ static void missing_code(u32 addr, const char *what) {
     FILE *m = fopen("missing_entries.txt", "a");
     if (m) { fprintf(m, "%08x\n", addr); fclose(m); }
     if (show_window) {
-        char msg[1024], cwd[MAX_PATH] = "";
+        char msg[2048], cwd[4 * MAX_PATH] = "";   /* UTF-8 paths (utf8.manifest): up to 3 bytes a letter */
         GetCurrentDirectoryA(sizeof cwd, cwd);
         snprintf(msg, sizeof msg, "The game %s %08x, which was not recompiled, and has to stop.\n\n"
                  "The address was added to %s\\missing_entries.txt. Please report it. (Developers: add it "
@@ -40,7 +40,7 @@ typedef BOOL (WINAPI *minidump_fn)(HANDLE, DWORD, HANDLE, int, void *, void *, v
    holding it) and loads no DLL (the loader lock) */
 static HANDLE crash_log_h = INVALID_HANDLE_VALUE;
 static minidump_fn crash_md;
-static char crash_dir[MAX_PATH];
+static char crash_dir[4 * MAX_PATH];   /* UTF-8 (utf8.manifest): up to 3 bytes a letter */
 static void crash_log(const char *fmt, ...) {
     char b[512]; va_list ap; va_start(ap, fmt); int n = vsnprintf(b, sizeof b, fmt, ap); va_end(ap);
     if (n < 0) return;
@@ -73,7 +73,7 @@ static LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep) {
     }
     crash_log("CRASH: %s\n", dumped ? "minidump written to mh2_crash.dmp" : "no minidump could be written");
     if (show_window) {
-        char msg[1024];
+        char msg[2048];
         snprintf(msg, sizeof msg, "The game stopped because of an error (exception %08lx at exe+%llx).\n\n"
                  "Please report it with these files from\n%s\n\n  mh2.log\n%s",
                  er->ExceptionCode, (unsigned long long)off, crash_dir, dumped ? "  mh2_crash.dmp\n" : "");
@@ -380,8 +380,12 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--scale") && i + 1 < argc) { gs_scale = atoi(argv[++i]); scale_given = 1; }
         else if (!strcmp(argv[i], "--image") && i + 1 < argc) {
             /* made absolute now: the disc folder below becomes the current directory */
-            static char full[MAX_PATH]; extern const char *g_disc_image;
-            g_disc_image = GetFullPathNameA(argv[++i], MAX_PATH, full, NULL) ? full : argv[i];
+            /* UTF-8 (utf8.manifest) takes up to 3 bytes a letter: room for that; a name still too long fails here,
+               not later with a cut path */
+            static char full[4 * MAX_PATH]; extern const char *g_disc_image;
+            DWORD n = GetFullPathNameA(argv[++i], sizeof full, full, NULL);
+            if (n == 0 || n >= sizeof full) { LOG("disc image path too long: %s\n", argv[i]); return 1; }
+            g_disc_image = full;
         }
         else if (!strcmp(argv[i], "--log-vif") && i + 1 < argc) { extern int g_log_vif; g_log_vif = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--log-gs") && i + 1 < argc) { extern int g_log_gs; g_log_gs = atoi(argv[++i]); }

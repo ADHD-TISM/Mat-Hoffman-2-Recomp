@@ -22,5 +22,13 @@ ls gen/*.c gen_iop/*.c gen_vu/*.c runtime/*.c | xargs -P 16 -I{} sh -c '
 # link the objects of the current sources only: a regen that makes fewer gen/ or
 # gen_vu/ files leaves stale objects behind, and a glob would link them too
 OBJS=$(ls gen/*.c gen_iop/*.c gen_vu/*.c runtime/*.c | tr '/' '_' | sed 's/\.c$/.o/; s|^|build/obj/|')
+# Windows resources (runtime/mh2.rc: the manifest that makes the game's code page UTF-8); WINDRES=<path> if the
+# toolchain's windres is not on PATH
+for rc in runtime/*.rc; do
+  [ -f "$rc" ] || continue     # no .rc: the glob stays as it is
+  o=build/obj/runtime_$(basename "$rc").o
+  (cd runtime && "${WINDRES:-windres}" --no-preprocess "$(basename "$rc")" -O coff -o "../$o") || exit 1
+  OBJS="$OBJS $o"
+done
 $CC -g $OBJS -o build/mh2.exe -Wl,--stack,67108864 -lwinmm -lgdi32 -luser32 -lopengl32
 echo "built build/mh2.exe"
