@@ -286,6 +286,13 @@ def run(cmd, log, cwd=None, env=None, tag=""):
     return text
 
 
+def write_rsp(path, args):
+    """Put args in a response file (clang @file): hundreds of full paths overrun Windows' 32,767 character command line."""
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        for a in args:
+            f.write('"%s"\n' % a.replace("\\", "/"))     # clang reads a backslash as an escape
+
+
 def key_of(*parts):
     h = hashlib.sha256()
     for p in parts:
@@ -854,7 +861,9 @@ def compile_game(P, C, log, progress=None):
             shutil.copyfileobj(srcf, out, 1 << 20)
         C.set("build_key", None)    # not a finished build until the last step below
         tmp = P.exe + ".new"
-        run([P.clang] + objs + ["-o", tmp] + LINK, log, cwd=P.root, env=env)
+        rsp = os.path.join(P.obj, "link.rsp")
+        write_rsp(rsp, objs)
+        run([P.clang, "@" + rsp, "-o", tmp] + LINK, log, cwd=P.root, env=env)
         try:
             os.replace(tmp, P.exe)
         except OSError:

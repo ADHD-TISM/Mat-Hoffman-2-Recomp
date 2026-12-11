@@ -292,6 +292,13 @@ def run(cmd, log, cwd=None, env=None, tag=""):
     return text
 
 
+def write_rsp(path, args):
+    """Put args in a response file (clang @file): hundreds of full paths overrun Windows' 32,767 character command line."""
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        for a in args:
+            f.write('"%s"\n' % a.replace("\\", "/"))     # clang reads a backslash as an escape
+
+
 def key_of(*parts):
     h = hashlib.sha256()
     for p in parts:
@@ -854,7 +861,9 @@ def compile_game(P, C, log, progress=None):
     C.set("build_watch", None)
     os.makedirs(P.game, exist_ok=True)
     tmp = P.exe + ".new"
-    run([P.clang] + objs + ["-o", tmp] + _link_args(), log, cwd=P.root, env=env)
+    rsp = os.path.join(P.obj, "link.rsp")
+    write_rsp(rsp, objs)
+    run([P.clang, "@" + rsp, "-o", tmp] + _link_args(), log, cwd=P.root, env=env)
     if not os.path.isfile(P.ini):
         with open(P.ini, "w", encoding="utf-8", newline="\n") as f:
             f.write(default_ini_text())

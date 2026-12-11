@@ -174,6 +174,13 @@ def test_bad_offsets_are_a_clear_error(d):
     expect_fail(lambda: bl.safe_extract(z, os.path.join(d, "o"), strip=1), "damaged")
 
 
+def test_link_objects_go_in_a_response_file(d):
+    r = os.path.join(d, "link.rsp")
+    bl.write_rsp(r, ["C:\\Mat Hoffman's \u00dc (USA)\\a.o", "C:\\b.o"])
+    with open(r, encoding="utf-8") as f:
+        check(f.read() == '"C:/Mat Hoffman\'s \u00dc (USA)/a.o"\n"C:/b.o"\n', "response file text")
+
+
 def test_disc_folder_new_name_by_default(d):
     check(os.path.basename(bl.Paths(d).discdir) == bl.DISC_DIR, "no folder yet: the new name")
 

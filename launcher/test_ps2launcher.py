@@ -217,6 +217,13 @@ def main():
         check("prepare without consent returns NEEDS_DOWNLOADS", rc == L.NEEDS_DOWNLOADS)
         check("nothing downloaded or built", sorted(os.listdir(root)) == ["launcher.json"])
 
+        # the link's response file: quoted, forward slashes
+        rsp = os.path.join(tmp, "link.rsp")
+        L.write_rsp(rsp, ["C:\\Mat Hoffman's \u00dc (USA)\\a.o", "C:\\b.o"])
+        with open(rsp, encoding="utf-8") as f:
+            check("link objects go in a response file",
+                  f.read() == '"C:/Mat Hoffman\'s \u00dc (USA)/a.o"\n"C:/b.o"\n')
+
         # the command line, as RecompLauncher calls it (a fresh process)
         r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "ps2launcher.py"), "--root", root,
                             "--disc=" + other, "run"], capture_output=True, text=True)
