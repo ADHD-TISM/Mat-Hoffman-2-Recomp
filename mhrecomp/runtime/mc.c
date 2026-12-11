@@ -128,38 +128,72 @@ static int safe_delete(const char *hp) {
     return OK;
 }
 
-static int real_dir(const struct _finddata64i32_t *f) {   /* a folder, and not a link to one */
-    return (f->attrib & _A_SUBDIR) && !(f->attrib & FILE_ATTRIBUTE_REPARSE_POINT);
+/* A folder scan with the wide API: _findfirst/_findnext keep a name in 260 bytes, and a host file whose name is longer
+ * in the code page (UTF-8 under utf8.manifest: 90 kanji) ended the game (0xc0000409). Names are given in the code page
+ * the narrow calls use; one that does not fit, or cannot be written in it exactly (it would name another file), is
+ * left out and counted: no PS2 save has one. From WRC. */
+typedef struct { HANDLE h; WIN32_FIND_DATAW w; char name[1024]; int dir, skipped; u64 size; } dscan;
+static int scan_name(dscan *s) {
+    int n; BOOL lossy = FALSE;
+    if (GetACP() == CP_UTF8) n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, s->w.cFileName, -1, s->name, sizeof s->name, NULL, NULL);
+    else n = WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, s->w.cFileName, -1, s->name, sizeof s->name, NULL, &lossy);
+    s->dir = (s->w.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    s->size = ((u64)s->w.nFileSizeHigh << 32) | s->w.nFileSizeLow;
+    if (n > 0 && !lossy) return 1;
+    s->skipped++;
+    return 0;
+}
+static int scan_next(dscan *s) {  /* the next entry with a usable name, or 0 at the end */
+    while (FindNextFileW(s->h, &s->w)) if (scan_name(s)) return 1;
+    return 0;
+}
+/* The first entry, or 0 for none. Call scan_close either way. */
+static int scan_first(dscan *s, const char *dir) {
+    char q[2100]; wchar_t wq[2100];
+    s->h = INVALID_HANDLE_VALUE; s->skipped = 0;
+    if (snprintf(q, sizeof q, "%s\\*", dir) >= (int)sizeof q || !MultiByteToWideChar(CP_ACP, 0, q, -1, wq, 2100)) return 0;
+    s->h = FindFirstFileW(wq, &s->w);
+    if (s->h == INVALID_HANDLE_VALUE) return 0;
+    return scan_name(s) || scan_next(s);
+}
+static void scan_close(dscan *s) { if (s->h != INVALID_HANDLE_VALUE) FindClose(s->h); }
+/* dir\name; 0 = too long */
+static int join(char *out, size_t n, const char *dir, const char *name) { int k = snprintf(out, n, "%s\\%s", dir, name); return k >= 0 && (size_t)k < n; }
+
+static int real_dir(const dscan *f) {   /* a folder, and not a link to one */
+    return f->dir && !(f->w.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT);
 }
 static int dots(const char *s) { return !strcmp(s, ".") || !strcmp(s, ".."); }
 static int there(const char *p) { return GetFileAttributesA(p) != INVALID_FILE_ATTRIBUTES; }
 static void remove_tree(const char *dir) {
     DWORD at = GetFileAttributesA(dir);
     if (at != INVALID_FILE_ATTRIBUTES && (at & FILE_ATTRIBUTE_REPARSE_POINT)) { _rmdir(dir); return; }   /* a link: only the link goes */
-    char q[2100]; snprintf(q, sizeof q, "%s\\*", dir);
-    struct _finddata64i32_t f; intptr_t h = _findfirst64i32(q, &f);
-    if (h != -1) {
+    dscan f;
+    if (scan_first(&f, dir)) {
         do {
-            char p[2100]; snprintf(p, sizeof p, "%s\\%s", dir, f.name);
-            if (dots(f.name)) continue;
+            char p[2100];
+            if (dots(f.name) || !join(p, sizeof p, dir, f.name)) continue;
             if (real_dir(&f)) remove_tree(p); else remove(p);
-        } while (_findnext64i32(h, &f) == 0);
-        _findclose(h);
+        } while (scan_next(&f));
     }
+    scan_close(&f);
     _rmdir(dir);
 }
 static int copy_tree(const char *from, const char *to, int *files) {
-    char q[2100]; int ok = !_mkdir(to);
-    snprintf(q, sizeof q, "%s\\*", from);
-    struct _finddata64i32_t f; intptr_t h = _findfirst64i32(q, &f);
-    if (!ok || h == -1) { if (h != -1) _findclose(h); return 0; }
-    do {
-        char a[2100], b[2100]; snprintf(a, sizeof a, "%s\\%s", from, f.name); snprintf(b, sizeof b, "%s\\%s", to, f.name);
-        if (dots(f.name)) continue;
-        if (real_dir(&f)) ok = copy_tree(a, b, files) && ok;
-        else if (!(f.attrib & _A_SUBDIR)) { ok = CopyFileA(a, b, TRUE) && ok; ++*files; }
-    } while (ok && _findnext64i32(h, &f) == 0);
-    _findclose(h);
+    dscan f;
+    if (_mkdir(to)) return 0;
+    int ok = scan_first(&f, from);      /* a folder has at least "." */
+    if (ok) {
+        do {
+            char a[2100], b[2100];
+            if (dots(f.name)) continue;
+            if (!join(a, sizeof a, from, f.name) || !join(b, sizeof b, to, f.name)) ok = 0;
+            else if (real_dir(&f)) ok = copy_tree(a, b, files);
+            else if (!f.dir) { ok = CopyFileA(a, b, TRUE) != 0; ++*files; }
+        } while (ok && scan_next(&f));
+    }
+    scan_close(&f);
+    if (f.skipped) LOG("mc: %d file(s) in %s have a name this Windows cannot use: not backed up\n", f.skipped, from);
     return ok;
 }
 static void backup_card(void) {   /* before a change to the card: once a run */
@@ -189,17 +223,17 @@ int mc_claim(void) {
 /* first card call of the run: files a run left in undo go back, left-over stages go */
 static void safe_start(void) {
     static int done; if (done) return; done = 1;
-    struct _finddata64i32_t f; intptr_t h = _findfirst64i32(UNDO_DIR "\\*!*", &f);
-    if (h != -1) {
+    dscan f;
+    if (scan_first(&f, UNDO_DIR)) {
         do {
-            char u[600], hp[600]; snprintf(u, sizeof u, UNDO_DIR "\\%s", f.name); snprintf(hp, sizeof hp, MC_ROOT "\\%s", f.name);
-            if (f.attrib & _A_SUBDIR) continue;
+            char u[2100], hp[2100];
+            if (f.dir || !strchr(f.name, '!') || !join(u, sizeof u, UNDO_DIR, f.name) || !join(hp, sizeof hp, MC_ROOT, f.name)) continue;
             for (char *c = hp + sizeof MC_ROOT; *c; c++) if (*c == '!') *c = '\\';
             for (char *c = hp + sizeof MC_ROOT; (c = strchr(c, '\\')); c++) { *c = 0; _mkdir(hp); *c = '\\'; }   /* its folder may be gone too */
             undo_restore(u, hp);
-        } while (_findnext64i32(h, &f) == 0);
-        _findclose(h);
+        } while (scan_next(&f));
     }
+    scan_close(&f);
     for (int k = 0; k < 32; k++) { char t[64]; stage_path(k, t, sizeof t); remove(t); }
 }
 
@@ -265,17 +299,17 @@ static int list_dir(int port, const char *path, int maxent, u8 *out) {
     }
     if (!root && maxent > n && wild(pat, ".")) put_entry(out + 64 * n++, ".", NULL, 1);
     if (!root && maxent > n && wild(pat, "..")) put_entry(out + 64 * n++, "..", NULL, 1);
-    char q[2100]; snprintf(q, sizeof q, "%s\\*", hd);
-    struct _finddata64i32_t f; intptr_t h = _findfirst64i32(q, &f);
-    if (h == -1) return n;
-    do {
-        if (!strcmp(f.name, ".") || !strcmp(f.name, "..") || !wild(pat, f.name)) continue;
-        if (n >= maxent) break;
-        char hp[2048]; struct _stat64 st; snprintf(hp, sizeof hp, "%s\\%s", hd, f.name);
-        if (_stat64(hp, &st)) continue;
-        put_entry(out + 64 * n++, f.name, &st, (st.st_mode & _S_IFDIR) != 0);
-    } while (_findnext64i32(h, &f) == 0);
-    _findclose(h);
+    dscan f;
+    if (scan_first(&f, hd)) {
+        do {
+            if (dots(f.name) || !wild(pat, f.name)) continue;
+            if (n >= maxent) break;
+            char hp[2100]; struct _stat64 st;
+            if (!join(hp, sizeof hp, hd, f.name) || _stat64(hp, &st)) continue;
+            put_entry(out + 64 * n++, f.name, &st, (st.st_mode & _S_IFDIR) != 0);
+        } while (scan_next(&f));
+    }
+    scan_close(&f);
     return n;
 }
 
@@ -302,18 +336,18 @@ static int get_dir(int port, const char *path, int maxent, u32 table, int cont) 
  * file's clusters and each directory's entry clusters (512-byte entries) */
 #define MC_CLUSTERS 8000
 static int used_clusters(const char *hd, int root) {
-    char q[2100]; snprintf(q, sizeof q, "%s\\*", hd);
-    struct _finddata64i32_t f; intptr_t h = _findfirst64i32(q, &f);
+    dscan f;
     int n = 0, used = 0;
-    if (h != -1) {
+    if (scan_first(&f, hd)) {
         do {
-            if (!strcmp(f.name, ".") || !strcmp(f.name, "..")) continue;
+            if (dots(f.name)) continue;
             n++;
-            if (f.attrib & _A_SUBDIR) { char sub[2100]; snprintf(sub, sizeof sub, "%s\\%s", hd, f.name); used += used_clusters(sub, 0); }
-            else used += (int)((f.size + 1023) / 1024);
-        } while (_findnext64i32(h, &f) == 0);
-        _findclose(h);
+            if (f.dir) { char d[2100]; if (join(d, sizeof d, hd, f.name)) used += used_clusters(d, 0); }
+            else { u64 c = (f.size + 1023) / 1024; used += c > MC_CLUSTERS ? MC_CLUSTERS : (int)c; }
+            if (used > MC_CLUSTERS) used = MC_CLUSTERS;   /* huge host files: no int overflow */
+        } while (scan_next(&f));
     }
+    scan_close(&f);
     used += (n + 2 + 1) / 2;                      /* this directory's entries, with . and .. */
     if (root) used -= 1;                          /* the empty root's cluster is part of the 8000 */
     return used;

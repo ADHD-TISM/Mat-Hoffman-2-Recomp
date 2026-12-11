@@ -2,6 +2,7 @@
  * Run it from an EMPTY folder, never the game folder: it makes its own memcard folder there, and refuses to
  * start if one exists.
  *   clang -Iruntime tools/test_mc.c runtime/mc.c -o test_mc.exe
+ * Add the object of runtime/mh2.rc (build/obj/runtime_mh2.rc.o) to test it with the game's UTF-8 code page too.
  * It starts itself again ("test_mc.exe STEP") for the cases where a run ends, or is killed, during a save. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -49,6 +50,7 @@ static int holds(const char *path, const char *text) {
     size_t n = fread(t, 1, sizeof t - 1, f); fclose(f); t[n] = 0;
     return !strcmp(t, text);
 }
+static int there_w(const wchar_t *path) { return GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES; }
 static int there(const char *path) { return GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES; }
 static int empty(const char *pat) { WIN32_FIND_DATAA d; HANDLE h = FindFirstFileA(pat, &d); if (h == INVALID_HANDLE_VALUE) return 1; FindClose(h); return 0; }
 static int step(const char *name) {            /* run "test_mc.exe NAME": a new run of the game */
@@ -81,6 +83,11 @@ int main(int argc, char **argv) {
             g_frame = 3600; mc_open("/NOFILE", 1);
             check(empty("memcard\\undo\\*!*"), "... and then it is final");
             return failed;
+        }
+        if (!strcmp(argv[1], "list")) {   /* GetInfo (free space), then a listing with room for 8 entries */
+            u8 b[48] = { 0 }; u32 one = 1; memcpy(b + 16, &one, 4); mc_rpc(1, b);
+            u8 d[1044] = { 0 }; u32 max = 8; memcpy(d + 12, &max, 4); snprintf((char *)d + 20, 100, "/DIR/*"); mc_rpc(13, d);
+            return ret(d);
         }
         if (!strcmp(argv[1], "start")) return mc_open("/NOFILE", 1) == -4 ? 0 : 1;   /* any first card call */
         if (!strcmp(argv[1], "locked")) { mc_lock("test"); mc_open("/NOFILE", 1); return mc_delete("/DIR/F") == -5 ? 0 : 1; }
@@ -149,6 +156,25 @@ int main(int argc, char **argv) {
     check(there("memcard\\backup3\\keep"), "(the link works)");
     step("save=b7");
     check(there("outside\\keep") && holds("memcard\\backup1\\DIR\\F", "b6"), "a backup folder that is a link: what it points to stays");
+
+    /* a host file whose name takes more than 260 bytes in UTF-8 (90 letters of 3 bytes): it ended the game */
+    wchar_t odd[91], wp[200]; for (int i = 0; i < 90; i++) odd[i] = 0x6f22;
+    odd[90] = 0;
+    int utf8 = GetACP() == CP_UTF8, before = step("list");
+    swprintf(wp, 200, L"memcard\\mc0\\DIR\\%ls", odd);
+    HANDLE w = CreateFileW(wp, GENERIC_WRITE, 0, NULL, CREATE_NEW, 0, NULL); CloseHandle(w);
+    check(w != INVALID_HANDLE_VALUE, "(a file with a long name in other letters is made)");
+    check(before > 2 && before < 8 && step("list") == before + utf8, utf8 ? "the card with it is listed" : "the card with it is listed without it (code page not UTF-8)");
+    check(step("save=b8") == 0 && holds(F, "b8") && holds("memcard\\backup1\\DIR\\F", "b7"), "a save and a backup with it");
+    swprintf(wp, 200, L"memcard\\backup1\\DIR\\%ls", odd);
+    check(there_w(wp) == utf8, utf8 ? "it is in the backup" : "it is not in the backup (code page not UTF-8)");
+    for (int i = 0; i < 4; i++) { char s[16]; snprintf(s, sizeof s, "save=c%d", i); step(s); }
+    check(holds("memcard\\backup1\\DIR\\F", "c2") && holds("memcard\\backup3\\DIR\\F", "c0") && !there("memcard\\backup.new"), "backups that hold it are removed in turn");
+    wchar_t wu[200]; swprintf(wu, 200, L"memcard\\undo\\mc0!DIR!%ls", odd); swprintf(wp, 200, L"memcard\\mc0\\DIR\\%ls", odd);
+    _mkdir("memcard\\undo"); check(MoveFileW(wp, wu) && step("start") == 0 && there_w(wp) == utf8, utf8 ? "a deleted one comes back" : "a deleted one stays aside (code page not UTF-8)");
+    DeleteFileW(wp); DeleteFileW(wu);
+
+    step("save=b7");
     check(step("claim") == 1, "a run takes the card");
     check(mc_claim() == 1 && step("claim") == 0, "a second run at the same time cannot");
     fd = mc_open("/DIR/F", 0x402); mc_write(fd, "late"); mc_lock("test");

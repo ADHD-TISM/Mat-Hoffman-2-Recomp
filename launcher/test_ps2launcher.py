@@ -4,6 +4,7 @@ in memory). Run: python -I launcher/test_ps2launcher.py"""
 import io
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -294,6 +295,53 @@ def main():
         with open(rsp, encoding="utf-8") as f:
             check("link objects go in a response file",
                   f.read() == '"C:/Mat Hoffman\'s \u00dc (USA)/a.o"\n"C:/b.o"\n')
+
+        # Windows resources (the game's UTF-8 manifest): each runtime/*.rc is compiled by the windres beside clang
+        # and its object goes in the link; without it the game cannot open paths with other letters
+        import inspect
+        rroot = os.path.join(tmp, "res \u0141\u00f3d\u017a")
+        PR = L.Paths(rroot)
+        rt = os.path.join(PR.project, "runtime")
+        os.makedirs(rt)
+        os.makedirs(PR.obj)
+        with open(os.path.join(rt, "game.rc"), "w") as f:
+            f.write('1 24 "utf8.manifest"\n')
+        fakebin = os.path.join(tmp, "fakebin")
+        os.makedirs(fakebin)
+        for n in ("x86_64-w64-mingw32-clang.exe", "x86_64-w64-mingw32-windres.exe"):
+            open(os.path.join(fakebin, n), "wb").close()
+        calls = []
+
+        def fake_run(cmd, log, cwd=None, env=None, tag=""):
+            calls.append((cmd, cwd))
+            open(cmd[cmd.index("-o") + 1], "wb").close()
+            return ""
+        old_run, old_clang = L.run, os.environ.get("PS2L_CLANG")
+        L.run = fake_run
+        os.environ["PS2L_CLANG"] = os.path.join(fakebin, "x86_64-w64-mingw32-clang.exe")
+        try:
+            objs = L.compile_resources(PR, dict(os.environ))
+        finally:
+            L.run = old_run
+            if old_clang is None:
+                os.environ.pop("PS2L_CLANG", None)
+            else:
+                os.environ["PS2L_CLANG"] = old_clang
+        check("runtime/*.rc is compiled by the windres beside clang, without a preprocessor, in runtime/",
+              len(calls) == 1 and calls[0][0][0] == os.path.join(fakebin, "x86_64-w64-mingw32-windres.exe")
+              and "--no-preprocess" in calls[0][0] and calls[0][0][1:].count("game.rc") == 1 and calls[0][1] == rt)
+        check("the resource object is returned for the link, named apart from C objects",
+              objs == [os.path.join(PR.obj, "runtime_game.rc.o")] and os.path.isfile(objs[0]))
+        check("the link takes the resource objects", "objs + compile_resources(P, env)" in inspect.getsource(L.compile_game))
+        own_rt = os.path.join(HERE, "..", L.GAME["project_dir"], "runtime")
+        if os.path.isdir(own_rt):     # in the repository: the game's own manifest sets UTF-8
+            rcs = [n for n in os.listdir(own_rt) if n.endswith(".rc")]
+            mans = [n for n in os.listdir(own_rt) if n.endswith(".manifest")]
+            utf8 = [n for n in mans
+                    if ">UTF-8</activeCodePage>" in open(os.path.join(own_rt, n), encoding="utf-8").read()]
+            check("the game ships an .rc that embeds a UTF-8 code page manifest",
+                  any(re.search(r'^\s*1\s+24\s+"%s"' % re.escape(m), open(os.path.join(own_rt, r), encoding="utf-8").read(), re.M)
+                      for r in rcs for m in utf8))
 
         # the command line, as RecompLauncher calls it (a fresh process)
         r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "ps2launcher.py"), "--root", root,
