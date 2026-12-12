@@ -32,13 +32,15 @@ static void missing_code(u32 addr, const char *what) {
 }
 
 /* ---- crashes --------------------------------------------------------------------------
- * An unhandled exception (any thread) is logged with where it happened, a minidump goes to
- * mh2_crash.dmp in the game folder, and a window run says so in a message box.
+ * An unhandled exception (any thread) is logged with where it happened; a minidump and a copy of mh2.ini go
+ * next to the run's log (log.c: <stem>-crash.dmp, <stem>-mh2.ini), or the dump to mh2_crash.dmp in the game
+ * folder without a log folder; a window run says so in a message box (Ctrl+C there copies its text).
  * CRASH_TEST=<frame> raises an access violation at that frame (to check this path). */
 typedef BOOL (WINAPI *minidump_fn)(HANDLE, DWORD, HANDLE, int, void *, void *, void *);
 /* set by crash_install: the filter takes no CRT stream lock (another thread may have crashed
    holding it) and loads no DLL (the loader lock) */
-static HANDLE crash_log_h = INVALID_HANDLE_VALUE;
+static HANDLE crash_log_h = INVALID_HANDLE_VALUE, crash_sess_h = INVALID_HANDLE_VALUE;
+static char crash_dump[3 * MAX_PATH + 128], crash_ini[3 * MAX_PATH + 128];   /* set by crash_install */
 static minidump_fn crash_md;
 static char crash_dir[4 * MAX_PATH];   /* UTF-8 (utf8.manifest): up to 3 bytes a letter */
 static void crash_log(const char *fmt, ...) {
@@ -46,6 +48,7 @@ static void crash_log(const char *fmt, ...) {
     if (n < 0) return;
     if (n >= (int)sizeof b) n = (int)sizeof b - 1;
     DWORD w; if (crash_log_h != INVALID_HANDLE_VALUE) WriteFile(crash_log_h, b, (DWORD)n, &w, NULL);
+    if (crash_sess_h != INVALID_HANDLE_VALUE) WriteFile(crash_sess_h, b, (DWORD)n, &w, NULL);
 }
 static LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep) {
     static volatile LONG once;
@@ -60,7 +63,7 @@ static LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep) {
     }
     int dumped = 0;
     if (crash_md) {
-        HANDLE f = CreateFileA("mh2_crash.dmp", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+        HANDLE f = CreateFileA(crash_dump, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
         if (f != INVALID_HANDLE_VALUE) {
             /* MINIDUMP_EXCEPTION_INFORMATION is packed to 4 (dbghelp.h) */
 #pragma pack(push, 4)
@@ -71,18 +74,43 @@ static LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep) {
             CloseHandle(f);
         }
     }
-    crash_log("CRASH: %s\n", dumped ? "minidump written to mh2_crash.dmp" : "no minidump could be written");
+    crash_log("CRASH: %s\n", dumped ? "minidump written" : "no minidump could be written");
+    /* the settings of the run, next to its log: plain file calls through a static buffer (no heap, no DLL) */
+    int ini = 0;
+    if (crash_ini[0]) {
+        static char buf[64 << 10]; DWORD got = 0, w;
+        HANDLE in = CreateFileA("mh2.ini", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+        if (in != INVALID_HANDLE_VALUE) {
+            ReadFile(in, buf, sizeof buf, &got, NULL); CloseHandle(in);
+            HANDLE out = CreateFileA(crash_ini, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+            if (out != INVALID_HANDLE_VALUE) { ini = WriteFile(out, buf, got, &w, NULL) && w == got; CloseHandle(out); }
+        }
+        crash_log("CRASH: %s\n", ini ? "mh2.ini copied" : "mh2.ini not copied");
+    }
     if (show_window) {
         char msg[2048];
-        snprintf(msg, sizeof msg, "The game stopped because of an error (exception %08lx at exe+%llx).\n\n"
-                 "Please report it with these files from\n%s\n\n  mh2.log\n%s",
-                 er->ExceptionCode, (unsigned long long)off, crash_dir, dumped ? "  mh2_crash.dmp\n" : "");
+        if (log_dir())
+            snprintf(msg, sizeof msg, "The game stopped because of an error (exception %08lx at exe+%llx).\n\n"
+                     "Please report it with these files from\n%s\n\n  %s.log\n%s%s%s%s%s\n"
+                     "(Ctrl+C copies this message.)",
+                     er->ExceptionCode, (unsigned long long)off, log_dir_shown(), log_stem(),
+                     dumped ? "  " : "", dumped ? log_stem() : "", dumped ? "-crash.dmp\n" : "",
+                     ini ? "  " : "", ini ? "(and the -mh2.ini file of the same name)\n" : "");
+        else
+            snprintf(msg, sizeof msg, "The game stopped because of an error (exception %08lx at exe+%llx).\n\n"
+                     "Please report it with these files from\n%s\n\n  mh2.log\n%s\n(Ctrl+C copies this message.)",
+                     er->ExceptionCode, (unsigned long long)off, crash_dir, dumped ? "  mh2_crash.dmp\n" : "");
         MessageBoxA(NULL, msg, "Mat Hoffman's Pro BMX 2: crash", MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
     }
     return EXCEPTION_EXECUTE_HANDLER;   /* end the process; the exit code is the exception code */
 }
 static void crash_install(void) {       /* in the game folder */
     crash_log_h = (HANDLE)(intptr_t)_get_osfhandle(_fileno(stderr));
+    { HANDLE log_handle(void); crash_sess_h = log_handle(); }
+    if (log_dir()) {
+        snprintf(crash_dump, sizeof crash_dump, "%s\\%s-crash.dmp", log_dir(), log_stem());
+        snprintf(crash_ini, sizeof crash_ini, "%s\\%s-mh2.ini", log_dir(), log_stem());
+    } else snprintf(crash_dump, sizeof crash_dump, "mh2_crash.dmp");
     GetCurrentDirectoryA(sizeof crash_dir, crash_dir);
     HMODULE dh = LoadLibraryExA("dbghelp.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
     crash_md = dh ? (minidump_fn)(void *)GetProcAddress(dh, "MiniDumpWriteDump") : NULL;
@@ -362,6 +390,8 @@ void check_frame_limit(void) {
 }
 
 int main(int argc, char **argv) {
+    setvbuf(stderr, NULL, _IONBF, 0);
+    log_open();                             /* before anything is logged */
     const char *disc = ".";
     int gs_scale = 2, scale_given = 0;
     for (int i = 1; i < argc; i++) {
@@ -394,7 +424,6 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) max_frames = strtoull(argv[++i], 0, 10);
         else disc = argv[i];
     }
-    setvbuf(stderr, NULL, _IONBF, 0);
     atexit(on_exit_report);
     { const char *ro = getenv("MC_READONLY"); if (ro && *ro && *ro != '0') mc_lock("MC_READONLY is set"); }   /* start-up only: test switch for the card write protection */
     { void prof_init(void); prof_init(); }

@@ -6,7 +6,13 @@
 extern int g_log_sys, g_log_io, g_turbo;
 extern u64 g_frame;
 
-#define LOG(...) do { fprintf(stderr, __VA_ARGS__); } while (0)
+/* log.c: stderr and this run's own log file; the user's profile folder is written as %USERPROFILE% */
+void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+#define LOG(...) rt_log(__VA_ARGS__)
+void log_open(void);
+const char *log_dir(void);        /* this run's log folder, NULL without one */
+const char *log_dir_shown(void);  /* the same as messages show it, without the user's name */
+const char *log_stem(void);       /* mh2-<date>-<time>-<pid>: <stem>.log, <stem>-crash.dmp, <stem>-mh2.ini */
 
 /* hw.c */
 void hw_init(void);

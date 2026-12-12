@@ -650,3 +650,14 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   setting on close, because the live value can differ from the file (F11, --scale, SPU_VOLUME).
 - Tested with MENU_TEST: change + Undo leaves the file alone; Reset writes the defaults; Reset + Undo leaves the
   file alone; Reset with --scale 2 live and scale = 4 in the file writes scale = 2.
+
+## Session logs and crash files (2026-12-12)
+- log.c: LOG writes to stderr (mh2.log through the launchers) and to the run's own
+  %LOCALAPPDATA%\MatHoffman2Recomp\logs\mh2-<date>-<time>-<pid>.log (MH2_LOG_DIR=<folder> for tests); the newest 10
+  runs are kept. The user's profile folder is written as %USERPROFILE% (whole folder names only).
+- A crash writes <run>-crash.dmp and <run>-mh2.ini next to that log (no log folder: mh2_crash.dmp in the game folder
+  as before); the box names %LOCALAPPDATA%\MatHoffman2Recomp\logs. Menu: Game > Open log folder (Windows' explorer).
+- Tested: 12 starts keep 10 logs; the run's log equals stderr; a path under the profile shows as %USERPROFILE%,
+  a longer name starting with it does not; CRASH_TEST=30 gives dump, ini copy and log in one folder.
+  Not tested: Open log folder by hand (fullscreen may open it behind the game), the dump in a debugger.
+- Test runs from Claude's tools write the folder into the app's private LOCALAPPDATA; use MH2_LOG_DIR.
