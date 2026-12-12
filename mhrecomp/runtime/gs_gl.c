@@ -925,16 +925,16 @@ static const char *pfs_src =
 /* filter = sharp (sharp-bilinear), enlarging only: each texel is first enlarged by the whole factor u_k with
    nearest, then the last step to the window is bilinear. Inside a texel the colour is flat; only a band one
    window pixel wide at each texel edge is blended, so pixels stay crisp but even in size. */
-static GLuint sprog; static GLint su_dst, su_src, su_tex, su_k;
+static GLuint sprog; static GLint su_dst, su_src, su_tex, su_k, su_clip;
 static const char *sfs_src =
     "#version 330 core\n"
-    "uniform sampler2D u_tex; uniform vec2 u_k; in vec2 v_uv; out vec4 o;\n"
+    "uniform sampler2D u_tex; uniform vec2 u_k; uniform vec4 u_clip; in vec2 v_uv; out vec4 o;\n"
     "void main() {\n"
     "  vec2 ts = vec2(textureSize(u_tex, 0));\n"
     "  vec2 t = v_uv * ts, i = floor(t), f = t - i - 0.5;\n"
     "  vec2 r = 0.5 - 0.5 / u_k;\n"
     "  f = (f - clamp(f, -r, r)) * u_k + 0.5;\n"
-    "  o = vec4(texture(u_tex, (i + f) / ts).rgb, 1.0);\n"
+    "  o = vec4(texture(u_tex, clamp(i + f, u_clip.xy, u_clip.zw) / ts).rgb, 1.0);\n"
     "}\n";
 /* filter = fsr: AMD FidelityFX Super Resolution 1 (MIT licence, see THIRD_PARTY_LICENSES.md), enlarging only.
    Written here in GLSL from AMD's description of the algorithm. Two passes:
@@ -1014,7 +1014,7 @@ static const char *rfs_src =
     "  ivec2 p = ivec2(gl_FragCoord.xy) - u_org; p.y = u_size.y - 1 - p.y;\n"   /* the window counts rows from the bottom */
     "  vec3 b = tp(p + ivec2(0, -1)), d = tp(p + ivec2(-1, 0)), e = tp(p), f = tp(p + ivec2(1, 0)), h = tp(p + ivec2(0, 1));\n"
     "  vec3 mn = min(min(b, d), min(f, h)), mx = max(max(b, d), max(f, h));\n"
-    "  vec3 lo = max(-(mn / max(4.0 * mx, vec3(1e-5))), (1.0 - mx) / min(4.0 * mn - 4.0, vec3(-1e-5)));\n"
+    "  vec3 lo = max(-(min(mn, e) / max(4.0 * mx, vec3(1e-5))), (1.0 - max(mx, e)) / min(4.0 * mn - 4.0, vec3(-1e-5)));\n"
     "  float lobe = max(-0.1875, min(max(lo.r, max(lo.g, lo.b)), 0.0)) * u_con;\n"
     "  o = vec4((lobe * (b + d + f + h) + e) / (4.0 * lobe + 1.0), 1.0);\n"
     "}\n";
@@ -1023,8 +1023,12 @@ static const char *rfs_src =
 static int fsr_ensure(int w, int h) {
     if (fsr_tex && w <= fsr_w && h <= fsr_h) return 1;
     if (fsr_bad_w && w >= fsr_bad_w && h >= fsr_bad_h) return 0;
-    if (fsr_tex) { glDeleteTextures(1, &fsr_tex); fsr_tex = 0; }
     if (!fsr_fbo) glGenFramebuffers(1, &fsr_fbo);
+    if (fsr_tex) {   /* bound, so deleting it also detaches it: its memory is free for the new one */
+        glBindFramebuffer(GL_FRAMEBUFFER, fsr_fbo);
+        glDeleteTextures(1, &fsr_tex); fsr_tex = 0;
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    }
     int nw = w > fsr_w ? w : fsr_w, nh = h > fsr_h ? h : fsr_h;
     if (fsr_bad_w) { nw = w; nh = h; }   /* after a refusal: exactly the size needed */
     glGenTextures(1, &fsr_tex);
@@ -1037,8 +1041,8 @@ static int fsr_ensure(int w, int h) {
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, fsr_tex, 0);
     if (glGetError() != GL_NO_ERROR || glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
         LOG("gs: no %dx%d texture for FSR; the smooth filter is used instead\n", nw, nh);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glDeleteTextures(1, &fsr_tex); fsr_tex = 0; fsr_w = fsr_h = 0; fsr_bad_w = nw; fsr_bad_h = nh;
+        glDeleteTextures(1, &fsr_tex); fsr_tex = 0; fsr_w = fsr_h = 0;   /* while bound: detached as well */
+        glBindFramebuffer(GL_FRAMEBUFFER, 0); fsr_bad_w = nw; fsr_bad_h = nh;
         return 0;
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -1810,6 +1814,8 @@ static void present_rect_(u32 fbp, u32 fbw, u32 psm, u32 dbx, u32 dby, u32 w, u3
                 glUniform4f(su_src, u0, v0, u1, v1);
                 float kx = (float)(vw / sw), ky = (float)(vh / sh);   /* whole enlargement factors, at least 1 */
                 glUniform2f(su_k, kx, ky);
+                /* the first and last texel centres of the presented rectangle: nothing outside it blends in */
+                glUniform4f(su_clip, sx + 0.5f, sy + 0.5f, sx + sw - 0.5f, sy + sh - 0.5f);
             } else {                                  /* nearest or bilinear: one tap */
                 glUseProgram(cprog);
                 glUniform4f(cu_dst, -1, 1, 1, -1);   /* GS row 0 at the top */
@@ -2011,6 +2017,7 @@ int gsgl_init(int show_window, int scale) {
     if ((sprog = link(cvs_src, sfs_src))) {
         su_dst = glGetUniformLocation(sprog, "u_dst"); su_src = glGetUniformLocation(sprog, "u_src");
         su_tex = glGetUniformLocation(sprog, "u_tex"); su_k = glGetUniformLocation(sprog, "u_k");
+        su_clip = glGetUniformLocation(sprog, "u_clip");
         glUseProgram(sprog); glUniform1i(su_tex, 0);
     } else LOG("gs: sharp-bilinear shader failed; filter = sharp uses smooth\n");
     eprog = link(cvs_src, efs_src); rprog = link(cvs_src, rfs_src);

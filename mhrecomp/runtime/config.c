@@ -112,7 +112,7 @@ static void set(const char *k, char *v, int line) {
     else if (!_stricmp(k, "filter")) {
         int f = -1;
         for (int i = 0; i < FILTER_N; i++) if (!_stricmp(v, cfg_filter_name[i])) f = i;
-        if (f >= 0) g_cfg.filter = f; else bad(line, k, v);
+        if (f >= 0) g_cfg.filter = f; else { g_cfg.filter = FILTER_SMOOTH; bad(line, k, v); }   /* a later bad line wins, as before */
     }
     else if (!_stricmp(k, "frame_limit")) set_bool(&g_cfg.frame_limit, k, v, line);
     else if (!_stricmp(k, "vsync")) set_bool(&g_cfg.vsync, k, v, line);
