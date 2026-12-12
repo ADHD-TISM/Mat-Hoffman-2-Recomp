@@ -974,8 +974,8 @@ def read_ini(path):
                 if not s or s[0] in "#;":
                     continue
                 m = _INI_LINE.match(line)
-                if m:
-                    vals[m.group(1).lower()] = m.group(2)
+                if m:   # a comment after the value ("filter = sharp # preferred"), as the game reads it
+                    vals[m.group(1).lower()] = re.sub(r"(^|\s+)[#;].*$", "", m.group(2))
     except OSError:
         pass
     return vals

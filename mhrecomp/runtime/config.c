@@ -57,9 +57,10 @@ static char *trim(char *s) {
 /* a whole number, or 0 with *ok = 0; a unit after it is allowed (50%, 2x), as atoi did before */
 static int as_int(const char *v, int *ok) {
     char *e; long n = strtol(v, &e, 10);
+    if (e == v) { *ok = 0; return 0; }   /* no digits: "%" alone is not 0 */
     while (*e == ' ' || *e == '\t') e++;
     if (*e == '%' || *e == 'x' || *e == 'X') e++;
-    *ok = e != v && !*e;
+    *ok = !*e;
     if (n > 1000000) n = 1000000;
     if (n < -1000000) n = -1000000;
     return *ok ? (int)n : 0;
@@ -74,7 +75,7 @@ static void set_bool(int *dst, const char *k, const char *v, int line) {
     int ok, n = as_int(v, &ok);
     if (!_stricmp(v, "on") || !_stricmp(v, "true") || !_stricmp(v, "yes")) *dst = 1;
     else if (!_stricmp(v, "off") || !_stricmp(v, "false") || !_stricmp(v, "no")) *dst = 0;
-    else if (ok) { *dst = n != 0; if (n != 0 && n != 1) clamped(line, k, v, 1); }
+    else if (ok) { *dst = n > 0; if (n != 0 && n != 1) clamped(line, k, v, n > 0); }   /* nearest of 0 and 1 */
     else bad(line, k, v);
 }
 
@@ -94,9 +95,14 @@ static void set(const char *k, char *v, int line) {
         else bad(line, k, v);
     }
     else if (!_stricmp(k, "window_size")) {   /* auto, or WxH from 320x240 to 16384x16384 */
-        int w, h; char tail;
+        long lw = 0, lh = 0; char *e1, *e2;
+        lw = strtol(v, &e1, 10);
+        int okw = e1 != v && (*e1 == 'x' || *e1 == 'X');
+        if (okw) lh = strtol(e1 + 1, &e2, 10);
+        okw = okw && e2 != e1 + 1 && !*e2;
+        int w = (int)(lw < 0 ? 0 : lw > 100000 ? 100000 : lw), h = (int)(lh < 0 ? 0 : lh > 100000 ? 100000 : lh);   /* no wrap */
         if (!_stricmp(v, "auto") || !strcmp(v, "0x0")) g_cfg.window_w = g_cfg.window_h = 0;
-        else if (sscanf(v, "%dx%d%c", &w, &h, &tail) == 2) {
+        else if (okw) {
             g_cfg.window_w = clampi(w, 320, 16384); g_cfg.window_h = clampi(h, 240, 16384);
             if (g_cfg.window_w != w || g_cfg.window_h != h)
                 LOG("mh2.ini line %d: window_size = %s is out of range, %dx%d is used\n", line, v, g_cfg.window_w, g_cfg.window_h);
@@ -129,7 +135,7 @@ static void set(const char *k, char *v, int line) {
         if (!_stricmp(v, "after_first")) { g_cfg.skip_intro = SKIP_AFTER_FIRST; skip_was_zero = 0; }
         else if (!_stricmp(v, "always")) { g_cfg.skip_intro = SKIP_ALWAYS; skip_was_zero = 0; }
         else if (!_stricmp(v, "never")) { g_cfg.skip_intro = SKIP_NEVER; skip_was_zero = 0; }
-        else { int b = -1; set_bool(&b, k, v, line); if (b >= 0) { g_cfg.skip_intro = b ? SKIP_ALWAYS : SKIP_NEVER; skip_was_zero = !b; } }
+        else { int b = -1; set_bool(&b, k, v, line); if (b >= 0) { g_cfg.skip_intro = b ? SKIP_ALWAYS : SKIP_NEVER; skip_was_zero = !strcmp(v, "0"); } }   /* only the old default 0 migrates */
     }
     else if (!_stricmp(k, "hud_snap")) set_bool(&g_cfg.hud_snap, k, v, line);
     else if (!_stricmp(k, "intro_seen")) set_bool(&g_cfg.intro_seen, k, v, line);
@@ -228,6 +234,7 @@ void config_load(const char *path) {
  * mh2.ini was read at start-up: development runs without one keep it so. */
 int config_save(const char *const *keys, const char *const *vals, int nkeys) {
     if (nkeys <= 0) return 0;
+    if (file_version > CFG_VERSION) { LOG("config: %s is from a newer build (version %d): changes stay in memory\n", loaded_path, file_version); return 0; }
     if (!loaded_path[0]) { LOG("config: no mh2.ini was read, settings are not saved\n"); return 0; }
     FILE *f = fopen(loaded_path, "rb");
     if (!f) { LOG("config: cannot read %s, settings are not saved\n", loaded_path); return 0; }
@@ -237,6 +244,12 @@ int config_save(const char *const *keys, const char *const *vals, int nkeys) {
     fclose(f);
     if (!text || got != (size_t)size) { free(text); LOG("config: cannot read %s, settings are not saved\n", loaded_path); return 0; }
     text[size] = 0;
+    {   /* the file may have been replaced by a newer build meanwhile: leave such a file alone */
+        const char *cv = strstr(text, "config_version");
+        while (cv && cv != text && cv[-1] != '\n') cv = strstr(cv + 1, "config_version");
+        if (cv) { const char *q = strchr(cv, '='); if (q && atoi(q + 1) > CFG_VERSION) {
+            free(text); LOG("config: %s is from a newer build: changes stay in memory\n", loaded_path); return 0; } }
+    }
     if (memchr(text, 0, (size_t)size)) {    /* UTF-16 or binary: the line walk below would cut it short */
         free(text); LOG("config: %s is not plain text, settings are not saved\n", loaded_path); return 0;
     }
