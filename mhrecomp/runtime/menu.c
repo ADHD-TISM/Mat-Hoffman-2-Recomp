@@ -102,8 +102,7 @@ static int opened_val[IT_N];   /* each setting when the menu opened (Undo change
 static void value_text(int i, char *out, size_t n) {
     out[0] = 0;
     switch (i) {
-    case IT_WIDE: snprintf(out, n, "%s%s", g_cfg.widescreen ? "On (16:9)" : "Off (4:3)",
-                           g_cfg.widescreen != ws_active() ? ", next race" : ""); break;
+    case IT_WIDE: snprintf(out, n, "%s", g_cfg.widescreen == 2 ? "21:9" : g_cfg.widescreen ? "16:9" : "Off (4:3)"); break;
     case IT_ASPECT: snprintf(out, n, "%s", g_cfg.stretch ? "Stretch to window" : "Keep shape"); break;
     case IT_FILTER: { static const char *const t[FILTER_N] = { "Sharp pixels", "Smooth", "Bilinear", "Sharp bilinear", "FSR 1" };
                       snprintf(out, n, "%s", t[g_cfg.filter]); break; }
@@ -136,6 +135,7 @@ static void ini_value(int i, char *out, size_t n) {
     case IT_VOLUME: snprintf(out, n, "%d", g_spu_volume); break;
     case IT_PAD2: snprintf(out, n, "%s", g_cfg.pad2 == 0 ? "off" : g_cfg.pad2 == 2 ? "gamepad1" : "gamepad2"); break;
     case IT_INTRO: snprintf(out, n, "%s", g_cfg.skip_intro == SKIP_ALWAYS ? "always" : g_cfg.skip_intro == SKIP_NEVER ? "never" : "after_first"); break;
+    case IT_WIDE: snprintf(out, n, "%s", g_cfg.widescreen == 2 ? "21:9" : g_cfg.widescreen ? "1" : "0"); break;
     default: snprintf(out, n, "%d", i == IT_WIDE ? g_cfg.widescreen : i == IT_VSYNC ? g_cfg.vsync :
                       i == IT_PAD ? g_cfg.gamepad : g_cfg.rumble); break;
     }
@@ -144,7 +144,7 @@ static void ini_value(int i, char *out, size_t n) {
 /* left / right on item i (dir -1 / +1) */
 static void change(int i, int dir) {
     switch (i) {
-    case IT_WIDE: g_cfg.widescreen = !g_cfg.widescreen; break;
+    case IT_WIDE: g_cfg.widescreen = (g_cfg.widescreen + (dir > 0 ? 1 : 2)) % 3; break;   /* off, 16:9, 21:9 */
     case IT_ASPECT: g_cfg.stretch = !g_cfg.stretch; break;
     case IT_FILTER: {   /* Smooth, Bilinear, Sharp bilinear, FSR 1, Sharp pixels, and round again */
         static const int order[FILTER_N] = { FILTER_SMOOTH, FILTER_BILINEAR, FILTER_SHARP, FILTER_FSR, FILTER_NEAREST };

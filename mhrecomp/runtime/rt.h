@@ -22,6 +22,7 @@ void dmac_raise(int ch);
 extern u32 dmac_stat;        /* D_STAT: bits 0-9 channel done, 16-25 mask */
 extern u32 gs_csr, gs_imr;
 extern u64 gs_priv[0x20];    /* 0x12000000.. regs at 0x10 stride */
+void gs_dispfb_written(void);   /* gs.c: DISPFB1/2 written (a flip) */
 extern u8 vu0_mem[0x1000], vu0_code[0x1000], vu1_mem[0x4000], vu1_code[0x4000];
 
 /* kernel.c */

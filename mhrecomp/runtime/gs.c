@@ -613,7 +613,9 @@ void gif_transfer(const u8 *p, u32 nqw, int path) {
 /* ---- display ------------------------------------------------------------- */
 /* priv: the GS privileged registers as they were at this vblank (a copy when
  * the graphics thread presents, so the EE may flip DISPFB right after) */
+volatile int g_present_ws = -1;   /* gs_gl.c present: the ratio of the frame being shown (-1: the setting) */
 void gs_present_from(const u64 *priv) {
+    g_present_ws = priv[31] ? (int)priv[31] - 1 : -1;   /* set by gs_vsync / gs_present_again (not a GS register) */
     u64 pmode = priv[0], smode2 = priv[2];
     int circ = (pmode & 1) ? 0 : (pmode & 2) ? 1 : -1;
     static u64 last_dispfb = ~0ull, last_display = ~0ull, last_pmode = ~0ull;
@@ -633,9 +635,23 @@ void gs_present_from(const u64 *priv) {
     gsgl_present_rect(fbp, fbw, psm, dbx, dby, w, h);
 }
 
-/* the in-game menu (menu.c): show the last frame again (the overlay is drawn on top) */
+/* Widescreen: each present carries the ratio its frame was drawn with in priv[31] (+1; 0 = none; the GS
+   privileged registers end at 14), so a frame already queued, or redrawn under the paused menu, keeps its shape
+   when the setting changes (main.c Hor+ hook: g_ws_drawn; before the first 3D camera: the setting). */
+static int last_ws = -1, flip_ws = -1;
+/* the game flips DISPFB when a frame is done: that frame was drawn with the ratio of the projection made before
+   it, which is g_ws_drawn now (a camera update for the next frame comes after the flip) */
+void gs_dispfb_written(void) { extern volatile int g_ws_drawn; flip_ws = g_ws_drawn; }
+static void present_tagged(int ws) {
+    u64 p[0x20]; memcpy(p, gs_priv, sizeof p);
+    p[31] = (u64)(ws + 1);
+    if (g_gs_mt) gst_present(p); else gs_present_from(p);
+}
+
+/* the in-game menu (menu.c): show the last frame again (the overlay is drawn on top), at its own ratio */
 void gs_present_again(void) {
-    if (g_gs_mt) gst_present(gs_priv); else gs_present_from(gs_priv);
+    extern int ws_active(void);
+    present_tagged(last_ws >= 0 ? last_ws : ws_active());
 }
 
 /* EE side: GIF path 3 (DMA ch2, GIF FIFO) */
@@ -644,7 +660,10 @@ void gif_dma(const u8 *p, u32 nqw, int path) {
 }
 
 void gs_vsync(void) {
-    if (g_gs_mt) gst_present(gs_priv); else gs_present_from(gs_priv);
+    {   extern int ws_active(void); extern volatile int g_ws_drawn;
+        int d = flip_ws >= 0 ? flip_ws : g_ws_drawn; last_ws = d >= 0 ? d : ws_active();
+        present_tagged(last_ws);
+    }
     gsgl_pump();
     {   /* LOG_GS_FROM=<frame> LOG_GS_LEVEL=<n> [LOG_VIF_LEVEL=<n>]: switch GS (and VIF) logging on late */
         static int init; static u64 from; static int lvl;

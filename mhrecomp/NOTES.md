@@ -661,3 +661,18 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   a longer name starting with it does not; CRASH_TEST=30 gives dump, ini copy and log in one folder.
   Not tested: Open log folder by hand (fullscreen may open it behind the game), the dump in a debugger.
 - Test runs from Claude's tools write the folder into the app's private LOCALAPPDATA; use MH2_LOG_DIR.
+
+## Widescreen Hor+ (2026-12-12)
+- `widescreen = 0 | 1 (16:9) | 21:9`. The camera update fn 1c5700 builds the projection each game frame (fn 1ec5f0 ->
+  library fn 36c230) and copies it to cam+0x80 with the matrix copy fn 109700 (returns to 1c5780; s0 = camera). VU1
+  quadwords 8-11 get it: x 1.0, y 4/3 for 640x448. Hook (main.c, HOOKS 0x109700): x *= 3/4 or 4/7 before that copy,
+  for cameras whose screen edges at cam+0x328/0x32c (x) and 0x330/0x334 (y) span 640x448. The picture is presented
+  at 16:9 or 64:27 (gs_gl.c view_size). Each present carries the ratio its frame was drawn with (gs.c: priv[31] of the
+  present copy, latched at the game's DISPFB flip), so a queued frame or the paused menu keeps its shape.
+- How it was found: VU_DUMP at frame 5990 (projection rows in VU1 qw 8-11), EE_DUMP (the matrix at 0x0b753a0 =
+  cam 0x0b75320 + 0x80), a temporary log in vu0_sqc2 for stores to cam+0x80 (the EE_WATCH build does not see VU0
+  stores), then the caller. Scaling f12 of fn 20d400 or the aspect input of fn 1ec5f0 zooms both axes: not usable.
+- Tested: frame 6000 shots: same vertical view, wider sides, the same rider pose; RAM dump x 0.75 / 0.5714; 21:9
+  window picture 3413 px wide at 1440 (64:27); widescreen off: 1x reference byte-exact.
+- Not done: culling at the new edges (nothing seen missing on the route), HUD (stretched), movies (stretched), 32:9.
+  Note: a different widescreen setting changes emulated timing, so scripted routes diverge after a while.

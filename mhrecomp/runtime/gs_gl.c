@@ -1680,9 +1680,9 @@ static void menu_overlay(int cw, int ch) {
     glDisable(GL_BLEND);
 }
 
-/* the picture's place in a cw x ch window: 4:3, 16:9 with widescreen, or all of it with "stretch" */
+/* the picture's place in a cw x ch window: 4:3, 16:9 or 21:9 (64:27) with widescreen, or all of it with "stretch" */
 static void view_size(int cw, int ch, int ws, int *vw, int *vh) {
-    int an = ws ? 16 : 4, ad = ws ? 9 : 3;   /* 4:3, or 16:9 with widescreen (as the cameras were made) */
+    int an = ws == 2 ? 64 : ws ? 16 : 4, ad = ws == 2 ? 27 : ws ? 9 : 3;   /* as the cameras are made (main.c Hor+ hook) */
     *vw = cw; *vh = cw * ad / an;
     if (*vh > ch) { *vh = ch; *vw = ch * an / ad; }
     if (g_cfg.stretch) { *vw = cw; *vh = ch; }
@@ -1768,8 +1768,9 @@ static void present_rect_(u32 fbp, u32 fbw, u32 psm, u32 dbx, u32 dby, u32 w, u3
     glColorMask(1, 1, 1, 1);
     glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
     if (src) {
-        extern int ws_active(void);
-        int vw, vh; view_size(cw, ch, ws_active(), &vw, &vh);   /* ws_active once: the EE thread may change it */
+        extern int ws_active(void); extern volatile int g_present_ws;
+        int wd = g_present_ws;   /* once: the ratio this frame was drawn with (gs.c gs_vsync), else the setting */
+        int vw, vh; view_size(cw, ch, wd >= 0 ? wd : ws_active(), &vw, &vh);
         shown_vh = vh;
         int ox = (cw - vw) / 2, oy = (ch - vh) / 2;
         /* the filter (read once: the menu may change it meanwhile); sharp and fsr only enlarge, so a picture
@@ -1943,7 +1944,7 @@ int gsgl_init(int show_window, int scale) {
     wc.lpfnWndProc = wndproc; wc.hInstance = GetModuleHandleA(NULL);
     wc.lpszClassName = "mh2recomp"; wc.hCursor = LoadCursor(NULL, IDC_ARROW); wc.style = CS_OWNDC;
     RegisterClassA(&wc);
-    RECT r = { 0, 0, g_cfg.window_w ? g_cfg.window_w : 1280, g_cfg.window_h ? g_cfg.window_h : (g_cfg.widescreen ? 720 : 960) };
+    RECT r = { 0, 0, g_cfg.window_w ? g_cfg.window_w : 1280, g_cfg.window_h ? g_cfg.window_h : (g_cfg.widescreen == 2 ? 540 : g_cfg.widescreen ? 720 : 960) };
     AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
     int ww = r.right - r.left, wh = r.bottom - r.top, x = CW_USEDEFAULT, y = CW_USEDEFAULT;
     EnumDisplayMonitors(NULL, NULL, mon_cb, 0);

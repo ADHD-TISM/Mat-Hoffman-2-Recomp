@@ -1,6 +1,11 @@
 # Widescreen plan (checklist section 5), 2026-12-12
 
-Status: plan only. Nothing is built. The user decides before the large steps (3 to 6).
+Status: steps 1 and 2 done 2026-12-12 (approved: 16:9 and 21:9 first). Steps 3 to 6 wait; the HUD approach is the user's choice.
+
+Found in step 1: the camera update fn 1c5700 builds the projection each game frame and copies it to cam+0x80 with
+fn 109700 (return address 1c5780); VU1 reads x 1.0 / y 4/3 from there. Step 2: a hook on fn 109700 scales x by 3/4
+(16:9) or 4/7 (21:9) for cameras whose screen edges at cam+0x328..0x334 span 640x448 (checked in a RAM dump: x 0.75
+and 0.5714, y unchanged). Each present carries the ratio its frame was drawn with (latched at the DISPFB flip).
 
 ## Where it stands
 

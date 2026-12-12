@@ -130,7 +130,11 @@ static void set(const char *k, char *v, int line) {
     }
     else if (!_stricmp(k, "gs_thread")) set_bool(&g_gs_thread_cfg, k, v, line);
     else if (!_stricmp(k, "gamepad")) set_bool(&g_cfg.gamepad, k, v, line);
-    else if (!_stricmp(k, "widescreen")) set_bool(&g_cfg.widescreen, k, v, line);
+    else if (!_stricmp(k, "widescreen")) {   /* off (0) | 16:9 (1, on) | 21:9 */
+        if (!_stricmp(v, "21:9")) g_cfg.widescreen = 2;
+        else if (!_stricmp(v, "16:9")) g_cfg.widescreen = 1;
+        else set_bool(&g_cfg.widescreen, k, v, line);
+    }
     else if (!_stricmp(k, "skip_intro")) {
         if (!_stricmp(v, "after_first")) { g_cfg.skip_intro = SKIP_AFTER_FIRST; skip_was_zero = 0; }
         else if (!_stricmp(v, "always")) { g_cfg.skip_intro = SKIP_ALWAYS; skip_was_zero = 0; }

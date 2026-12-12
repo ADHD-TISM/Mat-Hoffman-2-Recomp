@@ -243,10 +243,25 @@ static void trace_dump(void) {}
 
 /* entry hooks: tools/recomp_ee.py emits ee_hook(addr) at the start of the
  * functions in its HOOKS set, so the runtime can look at or adjust arguments.
- * No game hooks yet (widescreen will go here); a hooked function logs its
- * arguments, which is the debug use: add the address to HOOKS and regenerate. */
+ * A hooked function without a case below logs its arguments, which is the debug use: add the address to HOOKS
+ * and regenerate. */
 volatile int g_ws_active = -1;
 int ws_active(void) { return g_ws_active < 0 ? g_cfg.widescreen : g_ws_active; }
+
+/* Widescreen, Hor+ (docs/widescreen-plan.md). fn 1c5700, a camera's update, builds its projection each game frame
+ * (fn 1ec5f0 -> the library perspective fn 36c230) into a stack matrix and copies it to cam+0x80 with the matrix
+ * copy fn 109700(dst = cam+0x80, src), returning to 1c5780; the VU1 programs take the projection from there (VU1
+ * quadwords 8-11: x 1.0, y 4/3 for the 640x448 screen). The hook scales the source's x (row 0, column 0) by 3/4
+ * for 16:9 or 4/7 for 21:9 before that copy, for cameras of the full 640x448 screen (fn 20d400 stores the screen's
+ * edges at cam+0x328/0x32c: 2048 -+ 320, and cam+0x330/0x334: 2048 -+ 224, read back from memory):
+ * the vertical view stays and the sides widen, and the picture is presented at that ratio (gs_gl.c view_size).
+ * Other cameras (256x256 render targets) are left alone. Not done yet: culling at the new edges, the HUD and
+ * movies (stretched). */
+static int ws_cam_full(u32 cam) {
+    fr x0, x1, y0, y1; x0.u = mr32(cam + 0x328); x1.u = mr32(cam + 0x32c); y0.u = mr32(cam + 0x330); y1.u = mr32(cam + 0x334);
+    return x1.f - x0.f == 640.0f && y1.f - y0.f == 448.0f;
+}
+volatile int g_ws_drawn = -1;   /* the ratio the last full-screen projection was made with (gs_gl.c present) */
 
 /* debug: tools/recomp_ee.py --bbtrace ADDR logs every basic block of a function */
 void ee_bb(u32 a) {
@@ -353,6 +368,14 @@ static void select_test_level(u32 game) {
 }
 
 int ee_hook(u32 a) {
+    if (a == 0x00109700u) {   /* matrix copy (dst, src); from a camera update (ra 1c5780, s0 = the camera): Hor+ */
+        if (GW(31) == 0x001c5780u && ws_cam_full(GW(16))) {
+            int w = ws_active();
+            if (w) { fr x; x.u = mr32(GW(5)); x.f *= w == 2 ? 4.0f / 7.0f : 0.75f; mw32(GW(5), x.u); }
+            g_ws_drawn = w;   /* the present shows this frame at its own ratio, also when paused */
+        }
+        return 0;
+    }
     if (a == 0x002a4760u) {
         u32 page = GW(4);
         if (unlock_on() && session_game() && guest_ram_object(page, 0x2030) &&

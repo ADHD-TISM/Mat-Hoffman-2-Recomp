@@ -390,6 +390,7 @@ void io_write32(u32 a, u32 v) {
         if (pa >= 0x12001000) return;
         if (pa & 4) { gs_priv[(pa >> 4) & 0x1f] = (gs_priv[(pa >> 4) & 0x1f] & 0xffffffffull) | ((u64)v << 32); return; }
         gs_priv[(pa >> 4) & 0x1f] = (gs_priv[(pa >> 4) & 0x1f] & ~0xffffffffull) | v;
+        if (((pa >> 4) & 0x1f) == 7 || ((pa >> 4) & 0x1f) == 9) gs_dispfb_written();   /* a flip: gs.c widescreen tag */
         return;
     }
     LOG("io: w32 unmapped %08x = %08x\n", a, v);
@@ -408,7 +409,9 @@ u64 io_read64(u32 a) {
 void io_write64(u32 a, u64 v) {
     u32 pa = a & 0x1fffffff;
     if (pa >= 0x12000000 && pa < 0x12001000) {
-        gs_priv[(pa >> 4) & 0x1f] = v; return;
+        gs_priv[(pa >> 4) & 0x1f] = v;
+        if (((pa >> 4) & 0x1f) == 7 || ((pa >> 4) & 0x1f) == 9) gs_dispfb_written();   /* a flip: gs.c widescreen tag */
+        return;
     }
     io_write32(a, (u32)v);
     if ((pa & 0xf) == 0 && !(pa >= 0x10000000 && pa < 0x10010000)) io_write32(a + 4, (u32)(v >> 32));
