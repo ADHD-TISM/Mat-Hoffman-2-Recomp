@@ -415,11 +415,11 @@ static void to_vertex(gs_vertex *o, const qvert *q, const qvert *col, u32 a, con
     o->fog = q->f / 255.0f;
 }
 
-/* the draw state for class cls (1 lines, 2 the rest) under attributes a:
+/* the draw state for class cls (1 lines, 2 triangles and points, 3 sprites) under attributes a:
    decoded again only after st_gen moved (a register or the CLUT changed).
    *same: it is the state the previous draw passed, so gsgl_draw may skip its compare */
 static const gs_draw_state *get_state(int cls, u32 a, int *same) {
-    static gs_draw_state cache[3]; static u32 gen[3], attr[3], id[3], next_id, last_id;
+    static gs_draw_state cache[4]; static u32 gen[4], attr[4], id[4], next_id, last_id;
     if (gen[cls] != st_gen || attr[cls] != a) {
         build_state(&cache[cls], cls, a);
         gen[cls] = st_gen; attr[cls] = a; id[cls] = ++next_id;
@@ -453,8 +453,9 @@ static void draw_prim(int type) {
         for (int k = 0; k < 3; k++) to_vertex(&v[k], &vq[k], iip ? &vq[k] : &vq[2], a, st);
         gsgl_draw(st, v, 3, same);
         break; }
-    case 6: {   /* sprite: corners from two vertices, colour/Z/fog from the second */
-        const gs_draw_state *st = get_state(2, a, &same);
+    case 6: {   /* sprite: corners from two vertices, colour/Z/fog from the second; class 3 (drawn as triangles),
+                   so gs_gl.c can tell sprites from triangles (u_snap) */
+        const gs_draw_state *st = get_state(3, a, &same);
         gs_vertex p0, p1;
         to_vertex(&p0, &vq[0], &vq[1], a, st);
         to_vertex(&p1, &vq[1], &vq[1], a, st);

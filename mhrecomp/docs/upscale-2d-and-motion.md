@@ -1,6 +1,6 @@
 # 2D layers, upscale artifacts and motion vectors (findings, 2026-12-12)
 
-Checklist section 4, items 3 to 5. Nothing here is built yet.
+Checklist section 4, items 3 to 5. The HUD line fix is built (below); motion vectors are not.
 
 ## 2D layers and seams
 
@@ -26,11 +26,20 @@ Why the lines change:
   look as at 1x, but the lines stayed dashed. A sprite edge on a half pixel covers a different set of 1x pixel
   blocks above 1x, so coverage matters as well as sampling. The experiment was not kept.
 
-Next step, if wanted:
+Correction, after logging the vertices: the divider lines are not sprites. They are flat 2D triangles (Q = 1) with
+bilinear strips: a 256-texel strip drawn 96 pixels wide under "score" and "time", and a 128-texel border tiled 1:1
+in the menus. At 1x each pixel blends neighbouring texels into a solid line; above 1x every texel shows.
 
-1. Snap sprite corners to the 1x pixel grid with the GS rounding rule above 1x, then sample at the 1x point.
-2. Compare the line crops at 1x, 2x, 4x and 8x again.
-3. Offer it as a setting: it trades the sharp HUD text above 1x for the PS2 look. That choice is the user's.
+The fix (gs_gl.c `u_snap`, `hud_snap = 1` by default, ini only):
+
+- Applies above 1x to triangles (not sprites) with a texture from GS memory (not a render target), the same Q on
+  every vertex (or UV), and every corner on a whole pixel.
+- In the shader, where the texture shows 0.99 texels or more per 1x pixel, the texture coordinate moves to the point
+  the 1x pixel samples (the first scaled pixel of its S x S block).
+- Result at 2x, 4x and 8x: HUD and menu lines look as at 1x; button icons look as at 1x (a little blockier than
+  before); fonts are sprites and stay sharp. A 4x difference map of two riding frames shows only the HUD lines
+  changed. 1x output is byte-exact.
+- Known limit: 3D drawn with UV or a single Q and whole-pixel corners would be caught too; none seen on the route.
 
 ## Motion vectors from VU1 output (for FSR 2/3, DLSS, XeSS: P2)
 

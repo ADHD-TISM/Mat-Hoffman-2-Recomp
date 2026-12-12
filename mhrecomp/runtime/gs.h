@@ -41,7 +41,7 @@ typedef struct {
 } gs_vertex;
 
 typedef struct {            /* everything a batch shares; memcmp'd to merge */
-    u32 prim;               /* 0 points, 1 lines, 2 triangles */
+    u32 prim;               /* 0 points, 1 lines, 2 triangles, 3 sprites (drawn as triangles) */
     u32 fbp, fbw, fpsm, fbmsk;   /* FRAME (fbp in blocks) */
     u32 zbp, zpsm, zmsk;    /* ZBUF (zbp in blocks) */
     u32 zte, ztst, ate, atst, aref, afail, date, datm;

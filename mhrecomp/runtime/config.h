@@ -28,6 +28,7 @@ typedef struct {
     int widescreen;         /* 1 = 16:9: wider 3D view (camera hook in main.c) and a 16:9 picture */
     int stretch;            /* 1 = fill the window instead of 4:3 */
     int filter;             /* FILTER_*: how the picture reaches the window (gs_gl.c present_rect_) */
+    int hud_snap;           /* 1 = above 1x, flat 2D triangles showing a texel or more per 1x pixel sample as at 1x (gs_gl.c u_snap) */
     int frame_limit;        /* 0 = run as fast as possible */
     int vsync;              /* 1 = present in step with a 60/120 Hz display (gs_gl.c choose_vsync) */
     int gamepad;            /* 0 = ignore XInput pads */

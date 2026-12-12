@@ -263,7 +263,7 @@ void gsgl_watch_program(void) {
 /* ---- GL objects -------------------------------------------------------------- */
 static GLuint prog, cprog, vao, vbo;
 static struct {
-    GLint rtsize, half, yoff, tex, tme, fst, tfx, tcc, linear, rt24, aem, tsize, tmap, wrap, region, ta0;
+    GLint rtsize, half, yoff, snap, tex, tme, fst, tfx, tcc, linear, rt24, aem, tsize, tmap, wrap, region, ta0;
     GLint atst, aref, afail_pass, fge, fogcol, abe, csel, pabe, fba, abd, sgn, fix;
     GLint mip[7], mxl, mmin, lcm, mipl, mipk;
 } U;
@@ -291,7 +291,7 @@ static const char *fs_src =
     "uniform sampler2D u_tex, u_mip1, u_mip2, u_mip3, u_mip4, u_mip5, u_mip6;\n"
     "uniform int u_mxl, u_mmin, u_lcm, u_mipl; uniform float u_mipk;\n"
     "uniform int u_tme, u_fst, u_tfx, u_tcc, u_linear, u_rt24, u_aem;\n"
-    "uniform vec2 u_tsize; uniform vec4 u_tmap; uniform ivec2 u_wrap; uniform ivec4 u_region; uniform float u_ta0;\n"
+    "uniform vec2 u_tsize; uniform vec4 u_tmap; uniform ivec2 u_wrap; uniform ivec4 u_region; uniform float u_ta0; uniform float u_snap;\n"
     "uniform int u_atst, u_aref, u_afail_pass, u_fge; uniform vec3 u_fogcol;\n"
     "uniform int u_abe, u_csel, u_pabe, u_fba; uniform ivec4 u_abd; uniform ivec2 u_sgn; uniform float u_fix;\n"
     "int wrapc(int c, int m, int mn, int mx, int sz) {\n"
@@ -330,10 +330,22 @@ static const char *fs_src =
     "}\n"
     "void main() {\n"
     "  vec4 col = floor(v_col);\n"
+    "  vec3 vt = v_tex;\n"
+    /* u_snap = S for flat 2D triangles above 1x (HUD, menu frames): where they show a texel or more per 1x pixel,
+       take the texture coordinate at the point the 1x pixel samples (the first scaled pixel of its S x S block).
+       Such art is made for that sampling: at 1x each pixel blends neighbouring texels, so the HUD's dotted divider
+       strips (a 256-texel strip drawn 96 pixels wide; a 128-texel border tiled 1:1) look solid; when every texel
+       shows they turn dashed. Enlarged textures, sprites (fonts, kept sharp) and 3D are left alone. */
+    "  vec3 tdx = dFdx(v_tex), tdy = dFdy(v_tex);\n"
+    "  if (u_snap > 0.0) {\n"
+    "    vec2 k = u_fst == 1 ? vec2(1.0) : u_tsize / v_tex.z;\n"
+    "    vec2 fp = max(abs(tdx.xy), abs(tdy.xy)) * k * u_snap;\n"
+    "    if (max(fp.x, fp.y) > 0.99) { vec2 d = floor(gl_FragCoord.xy / u_snap) * u_snap + 0.5 - gl_FragCoord.xy; vt += tdx * d.x + tdy * d.y; }\n"
+    "  }\n"
     "  if (u_tme == 1) {\n"
-    "    vec2 uv = u_fst == 1 ? v_tex.xy : v_tex.xy / v_tex.z * u_tsize;\n"
+    "    vec2 uv = u_fst == 1 ? vt.xy : vt.xy / vt.z * u_tsize;\n"
     "    vec4 t;\n"
-    "    float lod = u_lcm == 1 ? u_mipk : log2(1.0 / max(abs(u_fst == 1 ? 1.0 : v_tex.z), 1e-30)) * float(1 << u_mipl) + u_mipk;\n"
+    "    float lod = u_lcm == 1 ? u_mipk : log2(1.0 / max(abs(u_fst == 1 ? 1.0 : vt.z), 1e-30)) * float(1 << u_mipl) + u_mipk;\n"
     "    if (u_mxl == 0 || lod <= 0.0) t = samplel(0, uv, u_linear == 1);\n"
     "    else {\n"
     "      bool inlin = u_mmin == 4 || u_mmin == 5, between = u_mmin == 3 || u_mmin == 5;\n"
@@ -1248,6 +1260,16 @@ void gsgl_flush(void) {
         U1i(U.fst, st.fst); U1i(U.tfx, st.tfx); U1i(U.tcc, st.tcc);
         int lin = st.mmag;   /* magnification filter stands in for both */
         U1i(U.linear, lin);
+        /* flat 2D triangles for the u_snap test in the shader (0 at 1x): not sprites, not a render target as the
+           texture (already point-fetched at the 1x grid), the same Q on every vertex (or UV) and every corner on a
+           whole pixel (a fractional edge could snap a pixel to a block origin outside the triangle) */
+        int flat = 0;
+        if (S > 1 && g_cfg.hud_snap && st.prim == 2 && tmx == 1.0f) {
+            flat = 1;
+            for (u32 i = 0; i < n && flat; i++)
+                flat = (st.fst || vb[i].q == vb[0].q) && vb[i].x == floorf(vb[i].x) && vb[i].y == floorf(vb[i].y);
+        }
+        U1f(U.snap, flat ? (float)S : 0.0f);
         U1i(U.rt24, rt24); U1i(U.aem, st.aem); U1f(U.ta0, (float)st.ta0);
         U2f(U.tsize, (float)(1u << st.tw), (float)(1u << st.th));
         U4f(U.tmap, tmx, tmy, tox, toy);
@@ -1971,7 +1993,7 @@ int gsgl_init(int show_window, int scale) {
     if (!prog || !cprog) return 0;
 #define UL(f) U.f = glGetUniformLocation(prog, "u_" #f)
     UL(rtsize); UL(half); UL(yoff); UL(tex); UL(tme); UL(fst); UL(tfx); UL(tcc); UL(linear); UL(rt24); UL(aem);
-    UL(tsize); UL(tmap); UL(wrap); UL(region); UL(ta0); UL(atst); UL(aref); UL(afail_pass); UL(fge); UL(fogcol);
+    UL(tsize); UL(tmap); UL(wrap); UL(region); UL(ta0); UL(snap); UL(atst); UL(aref); UL(afail_pass); UL(fge); UL(fogcol);
     UL(abe); UL(csel); UL(pabe); UL(fba); UL(abd); UL(sgn); UL(fix);
     UL(mxl); UL(mmin); UL(lcm); UL(mipl); UL(mipk);
 #undef UL

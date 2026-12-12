@@ -634,3 +634,11 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
 - The reference route plays the intros: its mh2.ini needs `config_version = 2` and `skip_intro = never`.
 - Tested: first start plays all three, Start in the intro writes intro_seen; the second start shows the title at
   frame 900 instead of 2500+; v1 files with 0 and 1 migrate; menu saves always / never / after_first.
+
+## HUD lines above 1x (2026-12-12)
+- The divider strips under "score"/"time" and the menu borders are flat 2D triangles with bilinear strips that show
+  a texel or more per 1x pixel; above 1x they turned dashed. gs_gl.c u_snap (hud_snap = 1, ini only) makes such
+  triangles (not sprites, not render-target textures, same Q, whole-pixel corners) take their texels at the 1x
+  sample point above 1x. Sprites have their own state class 3 now (gs.c get_state), so fonts stay sharp.
+- Finding draws: LOG_GS_FROM=<frame> with ref.sh, then the batch lines; logging every vertex of small batches
+  was a temporary local change.

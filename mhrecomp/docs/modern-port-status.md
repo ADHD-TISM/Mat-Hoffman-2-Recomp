@@ -49,10 +49,10 @@ In this order. Section 4 first: the user named graphics upscaling a main item (2
       is at least as tall as the picture on screen: 4x at 3440x1440). 8x used 1.3 GB of GPU memory on the route.
    2. Done 2026-12-12: output filters bilinear, sharp-bilinear and FSR 1 (`filter = bilinear | sharp | fsr`); sharp and
       fsr only enlarge, so above the window's size they act as smooth. Credit in `THIRD_PARTY_LICENSES.md`.
-   3. 2D layers (HUD, text, FMV) scaled apart from 3D. Checked 2026-12-12, not built: see `docs/upscale-2d-and-motion.md`.
-      Fonts are clean at 1x, 2x, 4x and 8x. The HUD divider lines turn dashed above 1x. Needs a GS coverage rule for
-      half-pixel sprites; sampling sprites at the 1x point alone did not fix the lines.
-   4. Upscale artifacts: no seams or gaps seen on the sampled menus and HUD at 2x to 8x; the dashed lines above are the one artifact.
+   3. 2D layers (HUD, text, FMV) scaled apart from 3D: done 2026-12-12 for the one artifact found. Flat 2D triangles that show a
+      texel or more per 1x pixel (HUD and menu divider strips, button icons) take their texels at the 1x sample point above 1x
+      (`hud_snap = 1`, ini only); fonts (sprites) stay sharp; 3D is untouched. See `docs/upscale-2d-and-motion.md`.
+   4. Upscale artifacts: no seams or gaps on the sampled menus and HUD at 1x, 2x, 4x and 8x; the dashed HUD lines are fixed (item 3).
    5. Research done 2026-12-12 (`docs/upscale-2d-and-motion.md`): motion vectors are possible only inside the VU stage;
       2-4 weeks for the static world plus camera. Not built; first two measurements listed there.
    6. Acceptance: 4x at 3440x1440 holds 60 fps; no seams on UI or fonts at 1x, 2x, 4x and 8x.

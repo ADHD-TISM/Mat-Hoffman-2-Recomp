@@ -10,7 +10,7 @@ int g_gs_thread_cfg = 1;   /* gsthread.c: 0 = graphics on the EE thread */
 const char *const cfg_filter_name[FILTER_N] = { "nearest", "smooth", "bilinear", "sharp", "fsr" };
 
 bmx2_cfg g_cfg = {
-    .scale = 0, .window_w = 0, .window_h = 0, .fullscreen = 0, .stretch = 0, .filter = FILTER_SMOOTH,
+    .scale = 0, .window_w = 0, .window_h = 0, .fullscreen = 0, .stretch = 0, .filter = FILTER_SMOOTH, .hud_snap = 1,
     .frame_limit = 1, .vsync = 1, .skip_intro = SKIP_AFTER_FIRST, .gamepad = 1, .pad2 = 1, .rumble = 1,
     .keys = {
         [CFG_UP] = { VK_UP }, [CFG_DOWN] = { VK_DOWN }, [CFG_LEFT] = { VK_LEFT }, [CFG_RIGHT] = { VK_RIGHT },
@@ -131,6 +131,7 @@ static void set(const char *k, char *v, int line) {
         else if (!_stricmp(v, "never")) { g_cfg.skip_intro = SKIP_NEVER; skip_was_zero = 0; }
         else { int b = -1; set_bool(&b, k, v, line); if (b >= 0) { g_cfg.skip_intro = b ? SKIP_ALWAYS : SKIP_NEVER; skip_was_zero = !b; } }
     }
+    else if (!_stricmp(k, "hud_snap")) set_bool(&g_cfg.hud_snap, k, v, line);
     else if (!_stricmp(k, "intro_seen")) set_bool(&g_cfg.intro_seen, k, v, line);
     else if (!_stricmp(k, "rumble")) set_bool(&g_cfg.rumble, k, v, line);
     else if (!_stricmp(k, "pad2")) {   /* off, gamepad2 (the second pad), gamepad1 (the first pad) */
