@@ -61,7 +61,7 @@ static int get_val(int i) {
     case IT_FILTER: return g_cfg.filter;
     case IT_FULL: return gsgl_is_fullscreen();
     case IT_VSYNC: return g_cfg.vsync;
-    case IT_SCALE: return gsgl_scale_match() ? SCALE_MATCH : gsgl_scale();
+    case IT_SCALE: { int gsgl_scale_requested(void); return gsgl_scale_match() ? SCALE_MATCH : gsgl_scale_requested(); }   /* the request, as saved */
     case IT_VOLUME: return g_spu_volume;
     case IT_PAD: return g_cfg.gamepad;
     case IT_RUMBLE: return g_cfg.rumble;
@@ -131,7 +131,8 @@ static void ini_value(int i, char *out, size_t n) {
     case IT_ASPECT: snprintf(out, n, "%s", g_cfg.stretch ? "stretch" : "4:3"); break;
     case IT_FILTER: snprintf(out, n, "%s", cfg_filter_name[g_cfg.filter]); break;
     case IT_FULL: snprintf(out, n, "%d", gsgl_is_fullscreen()); break;
-    case IT_SCALE: if (gsgl_scale_match()) snprintf(out, n, "match"); else snprintf(out, n, "%d", gsgl_scale()); break;
+    case IT_SCALE: { int gsgl_scale_requested(void);   /* the request, not the GPU-limited scale */
+        if (gsgl_scale_match()) snprintf(out, n, "match"); else snprintf(out, n, "%d", gsgl_scale_requested()); break; }
     case IT_VOLUME: snprintf(out, n, "%d", g_spu_volume); break;
     case IT_PAD2: snprintf(out, n, "%s", g_cfg.pad2 == 0 ? "off" : g_cfg.pad2 == 2 ? "gamepad1" : "gamepad2"); break;
     case IT_INTRO: snprintf(out, n, "%s", g_cfg.skip_intro == SKIP_ALWAYS ? "always" : g_cfg.skip_intro == SKIP_NEVER ? "never" : "after_first"); break;

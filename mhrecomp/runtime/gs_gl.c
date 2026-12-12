@@ -193,6 +193,8 @@ void gsgl_request_scale(int s) { ast(&scale_req, s); }
 int gsgl_scale(void) { int r = ald(&scale_req), m = ald(&max_S); return r > 0 ? (r > m ? m : r) : ald(&S_pub); }
 int gsgl_scale_match(void) { int r = ald(&scale_req); return r ? r == SCALE_MATCH : ald(&match_on); }
 int gsgl_scale_max(void) { return ald(&max_S); }
+/* the scale asked for, before the GPU limit: what mh2.ini keeps (the limit can differ on the next start) */
+int gsgl_scale_requested(void) { int r = ald(&scale_req); return r > 0 ? r : ald(&S_pub); }
 int gsgl_has_focus(void) { return wnd && shown && GetForegroundWindow() == wnd; }
 
 /* The window was closed: end the game, but let a save finish first (it is two files, seconds apart at most). Not
