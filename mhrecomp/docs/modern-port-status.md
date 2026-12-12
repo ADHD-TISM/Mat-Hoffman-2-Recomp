@@ -1,0 +1,62 @@
+# Modern port status
+
+Where the Mat Hoffman's Pro BMX 2 recomp stands against `docs/modern-port-checklist.md` (the checklist shared by
+all the recomps). Section numbers match the checklist. Status as of 2026-12-12 (v0.1.2 released), from `NOTES.md`
+and a search of `runtime/` and `launcher/`. "Not found" means a search did not find it, not that it is proven absent.
+
+| Mark | Meaning |
+|------|---------|
+| Done | Built and checked. |
+| Partial | Some of the section exists. The "Missing" column lists the rest. |
+| None | Not started, or not found. |
+
+## P0
+
+| # | Section | Status | Have | Missing |
+|---|---------|--------|------|---------|
+| 1 | Settings menu | Partial | Overlay menu (`menu.c`, Esc or Back+Start, pauses the game): widescreen, picture shape, filter, fullscreen, vsync, 3D resolution, volume, gamepad, vibration, player 2 pad, Exit; changes saved to `mh2.ini` when one was read at start-up. RecompLauncher's settings page rebinds keys; the old launcher has Reset to defaults | In the overlay: remap page, Undo / Reset to defaults, performance page, rebindable menu key |
+| 2 | Graphics API | Partial | OpenGL 3.3 renderer (`gs_gl.c`), on a graphics thread by default (`gs_thread = 0` runs it on the emulation thread); batched draws; texture cache on GS texture state and source bytes | Vulkan back end (WRC has one); NVIDIA and Intel checks (built on AMD) |
+| 3 | Display and window | Partial | Windowed, borderless fullscreen (F11, Alt+Enter), `window_size`, `frame_limit`; vsync pacing near 60/120/180/240 Hz, timer pacing at other rates; opens on a secondary or 3440x1440 monitor (`GS_PRIMARY_MONITOR` for the primary) | Exclusive fullscreen, monitor picker by name, frame cap in 1 fps steps; VRR and HDR not checked |
+| 4 | Resolution scaling | Partial | Internal resolution 1x to 4x (`scale`; menu, `mh2.ini`, `--scale`, launcher picker), changed live; nearest or smooth (area filter when reducing, bilinear when enlarging) output | 8x and "match output"; bilinear, sharp-bilinear and FSR 1 output filters; 2D layers (HUD, text, FMV) scaled apart from 3D; seam, sprite-gap and crack fixes; 4x at 3440x1440 at 60 fps not measured |
+| 5 | Widescreen | None | A 16:9 picture option (stretches the 4:3 picture) | No 3D hook: the option gives no wider view (NOTES.md). Hor+ projection hook, culling, HUD anchoring, then 21:9 and 32:9 |
+| 9 | Save files | Done | Memory card as files; temp file and rename at Close; undo of deleted files; 3 card backups (`memcard\backup1..3`); one running copy per folder; `tools/test_mc.c` (47 checks, kills during a save) | Saves under the user profile (they sit in the game folder); the two files of a save are safe one by one, not as a pair; card image import / export |
+| 10 | Controllers | Partial | Keyboard (keys rebound in `mh2.ini` or RecompLauncher), XInput pads with fixed stick dead zones, retry of empty slots, player 2, rumble | SDL pads (PlayStation, Switch; BMX 2 has SDL3); remap in the menu; dead zone setting; unplug-to-pause check |
+| 11 | Optimizations | Partial | Tested rides run near 60 fps in real time with occasional slow frames; 125 VU1 programs and closure matching recompiled; early FINISH; render queue of 2 presents (3 can be outstanding) | Frame-time graph; 99th percentile target; 10-minute hitch check |
+| 14 | Disc handling | Partial | Reads `.iso`, raw `.bin` and `.cue` (volume descriptor check); the launcher checks the `SYSTEM.CNF` boot serial and the SHA-256 of the code pieces it takes from the disc, and caches what it found | `.chd`; a whole-disc known-dump table (Redump); distinct "bad dump" and "modified dump" messages |
+| 15 | Logging and crashes | Partial | `mh2.log`; RecompLauncher keeps `mh2.1.log` and `mh2.2.log`, the old launcher `mh2.prev.log`; crash minidump `mh2_crash.dmp`, "CRASH:" log lines and a message box in window runs | Last 10 logs; logs under the user profile; "Open log folder" in the menu; copy-to-clipboard on the crash box |
+| 16 | Regression tests | Partial | `--turbo`, `PAD_SCRIPT`/`PAD2_SCRIPT`, `GS_SHOT` dumps, `VU_CHECK`, `CRASH_TEST`, `MENU_TEST`, soak scripts; the exit report lists slow frames, the worst frames and present gaps | A golden-image compare tool; a stored replay per level; a 99th-percentile regression threshold |
+| 17 | Config versioning | None | Unknown keys ignored; some values clamped (`scale`, `volume`) | A version line, step-by-step migration with a backup, clamping of every value |
+| 18 | Licences | Partial | MIT `LICENSE`; release zips carry `THIRD_PARTY_NOTICES.txt` with the embedded Python's licence | Complete third-party list (MinGW runtime and others); an About page |
+
+## P1 and P2
+
+| # | Section | Status | Have | Missing |
+|---|---------|--------|------|---------|
+| 6 | Anti-aliasing | Partial | Supersampling through 3D resolution (area filter over the whole picture) | AA on the 3D layer only; FXAA, SMAA, MSAA |
+| 12 | Audio | Partial | WinMM output thread at 48 kHz stereo, underrun and drift counts; master volume | Music and effects volumes, device picker, latency setting |
+| 13 | Quality-of-life | Partial | `skip_intro` on or off, Exit in the menu | `skip_intro = after_first` (P0 in the checklist); screenshot key; fast-forward key |
+| 19 | Packaging and updates | Done | RecompLauncher releases (embedded Python runner, v0.1.2), release zip, UTF-8 manifest, release notes | A version string in the log, the window title and an About page |
+| 20 | Linux and Steam Deck | None | — | A Linux build |
+| 29 | Platform integration | None | — | Achievements |
+| 7, 8, 21–28 | ReShade, RT, latency, patch database, textures, localization, mods, photo mode, frame generation, online | None | — | — |
+
+## Work list
+
+In this order. Section 4 first: the user named graphics upscaling a main item (2026-12-12).
+
+1. Resolution scaling (4):
+   1. Internal resolution up to 8x, plus "match output".
+   2. Output filters: bilinear, sharp-bilinear, FSR 1.
+   3. 2D layers (HUD, text, FMV) scaled apart from 3D.
+   4. Upscale artifacts: seams, sprite gaps, cracks.
+   5. Research only: can motion vectors come from VU1 output (for FSR 2/3, DLSS, XeSS, all P2)? Report before building.
+   6. Acceptance: 4x at 3440x1440 holds 60 fps; no seams on UI or fonts at 1x, 2x, 4x and 8x.
+2. The other open P0 items, smallest first: config versioning (17), third-party licence list (18),
+   `skip_intro = after_first` (13), logging (15), menu Undo / Reset (1), widescreen (5, large).
+3. Before the next tag: bump the launcher version (MIPS speed-up changes; `LAUNCHER_VERSION` in
+   `launcher/mh2launcher.py` is 4, `launcher_version` in `launcher/game.json` is 1).
+
+Each item is one commit, tested, reviewed by Codex, with 1x output byte-exact on a reference route.
+Reference check: run the same scripted route with the old and the new build at `--scale 1` with `gs_thread = 0` in
+`mh2.ini`. With the graphics thread on, two builds drift apart in emulated timing (the rider's path changes after
+about 5000 frames), so the pictures cannot be compared there.

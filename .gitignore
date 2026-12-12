@@ -12,6 +12,7 @@
 
 /mhrecomp/*
 !/mhrecomp/NOTES.md
+!/mhrecomp/docs/
 !/mhrecomp/build.sh
 !/mhrecomp/regen.sh
 !/mhrecomp/extra_ee.txt
