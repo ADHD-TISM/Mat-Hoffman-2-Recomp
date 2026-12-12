@@ -26,7 +26,7 @@ and a search of `runtime/` and `launcher/`. "Not found" means a search did not f
 | 15 | Logging and crashes | Partial | `mh2.log`; RecompLauncher keeps `mh2.1.log` and `mh2.2.log`, the old launcher `mh2.prev.log`; crash minidump `mh2_crash.dmp`, "CRASH:" log lines and a message box in window runs | Last 10 logs; logs under the user profile; "Open log folder" in the menu; copy-to-clipboard on the crash box |
 | 16 | Regression tests | Partial | `--turbo`, `PAD_SCRIPT`/`PAD2_SCRIPT`, `GS_SHOT` dumps, `VU_CHECK`, `CRASH_TEST`, `MENU_TEST`, soak scripts; the exit report lists slow frames, the worst frames and present gaps | A golden-image compare tool; a stored replay per level; a 99th-percentile regression threshold |
 | 17 | Config versioning | Done | `config_version = 1`; older files are backed up to `mh2.ini.v<N>.bak` and migrated one step at a time (steps kept in `config.c`); a newer version is read and left alone; every value checked: out of range clamped to the nearest valid value, unreadable values keep the default, unknown keys logged | — |
-| 18 | Licences | Partial | MIT `LICENSE`; release zips carry `THIRD_PARTY_NOTICES.txt` with the embedded Python's licence; `docs/third-party.md` credits AMD FSR 1 (MIT) | Complete third-party list (MinGW runtime and others); an About page |
+| 18 | Licences | Partial | MIT `LICENSE`; release zips carry `THIRD_PARTY_NOTICES.txt` with the embedded Python's licence; `mhrecomp/THIRD_PARTY_LICENSES.md` lists every part in `mh2.exe` (mingw-w64 runtime, LLVM compiler-rt) and FSR 1, with versions and licence texts | An About page in the menu |
 
 ## P1 and P2
 
@@ -48,7 +48,7 @@ In this order. Section 4 first: the user named graphics upscaling a main item (2
    1. Done 2026-12-12: internal resolution up to 8x, plus "match window" (picks the smallest scale whose picture
       is at least as tall as the picture on screen: 4x at 3440x1440). 8x used 1.3 GB of GPU memory on the route.
    2. Done 2026-12-12: output filters bilinear, sharp-bilinear and FSR 1 (`filter = bilinear | sharp | fsr`); sharp and
-      fsr only enlarge, so above the window's size they act as smooth. Credit in `docs/third-party.md`.
+      fsr only enlarge, so above the window's size they act as smooth. Credit in `THIRD_PARTY_LICENSES.md`.
    3. 2D layers (HUD, text, FMV) scaled apart from 3D. Checked 2026-12-12, not built: see `docs/upscale-2d-and-motion.md`.
       Fonts are clean at 1x, 2x, 4x and 8x. The HUD divider lines turn dashed above 1x. Needs a GS coverage rule for
       half-pixel sprites; sampling sprites at the 1x point alone did not fix the lines.

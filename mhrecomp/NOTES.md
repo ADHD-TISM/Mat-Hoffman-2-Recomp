@@ -601,7 +601,7 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
 - `filter` = smooth (default: the area filter) | bilinear | sharp | fsr | nearest; menu, mh2.ini, both launchers.
   An unknown value keeps smooth. GS_PRESENT_BILINEAR is gone: `filter = bilinear` is the same one tap.
 - sharp = sharp-bilinear: whole-factor nearest, then one bilinear step (gs_gl.c sfs_src).
-- fsr = AMD FSR 1, written in GLSL from the algorithm (credit: docs/third-party.md): EASU from the source into
+- fsr = AMD FSR 1, written in GLSL from the algorithm (credit: THIRD_PARTY_LICENSES.md): EASU from the source into
   fsr_tex at the picture's size on screen (12 texelFetch taps clamped to the presented rectangle), then RCAS
   (sharpness 0.2 stops) to the window. If fsr_tex cannot be made, smooth is used until the picture on screen gets smaller.
 - sharp and fsr only enlarge: when the source (GS size x scale) is not smaller than the picture on screen in both

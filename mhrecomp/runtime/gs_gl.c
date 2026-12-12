@@ -924,7 +924,7 @@ static const char *sfs_src =
     "  f = (f - clamp(f, -r, r)) * u_k + 0.5;\n"
     "  o = vec4(texture(u_tex, (i + f) / ts).rgb, 1.0);\n"
     "}\n";
-/* filter = fsr: AMD FidelityFX Super Resolution 1 (MIT licence, see docs/third-party.md), enlarging only.
+/* filter = fsr: AMD FidelityFX Super Resolution 1 (MIT licence, see THIRD_PARTY_LICENSES.md), enlarging only.
    Written here in GLSL from AMD's description of the algorithm. Two passes:
    1. EASU (edge-adaptive spatial upsampling) into fsr_tex at the picture's size on screen: per window pixel,
       12 source texels around it; the luma gradient of the 4 nearest gives an edge direction and length, and
