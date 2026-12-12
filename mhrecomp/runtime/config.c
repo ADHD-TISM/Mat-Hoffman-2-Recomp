@@ -246,7 +246,11 @@ int config_save(const char *const *keys, const char *const *vals, int nkeys) {
     text[size] = 0;
     {   /* the file may have been replaced by a newer build meanwhile: leave such a file alone */
         const char *cv = strstr(text, "config_version");
-        while (cv && cv != text && cv[-1] != '\n') cv = strstr(cv + 1, "config_version");
+        while (cv) {   /* at the start of a line, after blanks, as the loader reads it */
+            const char *b = cv; while (b > text && (b[-1] == ' ' || b[-1] == '\t')) b--;
+            if (b == text || b[-1] == '\n') break;
+            cv = strstr(cv + 1, "config_version");
+        }
         if (cv) { const char *q = strchr(cv, '='); if (q && atoi(q + 1) > CFG_VERSION) {
             free(text); LOG("config: %s is from a newer build: changes stay in memory\n", loaded_path); return 0; } }
     }

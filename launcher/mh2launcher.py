@@ -1038,6 +1038,10 @@ def play(P, C, log):
     if not disc:
         raise Fail("choose your game image first (Build tab)")
     image = resolve_image(disc)
+    if not os.path.isfile(P.ini):   # deleted since the build: the defaults again, so the game can save into it
+        os.makedirs(os.path.dirname(P.ini), exist_ok=True)
+        with open(P.ini, "w", encoding="utf-8", newline="\n") as f:
+            f.write(default_ini_text())
     check_disc(C, disc)
     args = [P.exe, "--image", os.path.abspath(image)]
     for f, _ in DEBUG_FLAGS:
@@ -1355,7 +1359,8 @@ def gui(root_dir, notice=None):
     # ---- Settings tab
     s = tabs["Settings"]
     svars = {}
-    for k, v in read_ini(P.ini).items():
+    loaded = read_ini(P.ini)    # what the file held when read: Save writes only what differs from it
+    for k, v in loaded.items():
         svars[k] = tk.StringVar(value=v)
     snb = ttk.Notebook(s)
     snb.pack(fill="both", expand=True)
@@ -1431,12 +1436,17 @@ def gui(root_dir, notice=None):
     def save_settings():
         # config_version and intro_seen belong to the game (it migrates the file and records the movies): never
         # write back a value read before the game last ran
-        vals = {k: v.get().strip() for k, v in svars.items() if v.get().strip() != "" and k not in ("config_version", "intro_seen")}
+        # only the settings changed here: the game may have rewritten the file since it was read (migration,
+        # intro_seen, its own menu), and an unchanged value from then must not undo that
+        vals = {k: v.get().strip() for k, v in svars.items() if v.get().strip() != "" and k not in ("config_version", "intro_seen")
+                and v.get().strip() != loaded.get(k, "").strip()}
         for k, v in vals.items():
             if not valid_setting(k, v):
                 messagebox.showerror("Settings", "%s: \"%s\" is not a valid value." % (k, v))
                 return
-        write_ini(P.ini, vals)
+        if vals or not os.path.isfile(P.ini):   # nothing changed: leave the file as the game last wrote it
+            write_ini(P.ini, vals)
+        loaded.update(vals)
         with C.lock:
             C.d["debug_console"] = bool(dc.get())
             C.d["debug_flags"] = [f for f, v in dflags.items() if v.get()]
@@ -1448,9 +1458,13 @@ def gui(root_dir, notice=None):
             return
         for k, sc in SCHEMA.items():
             svars.setdefault(k, tk.StringVar()).set(sc[5])
+        loaded.clear()   # after a reset, Save writes every default
 
     def reload_settings():
-        for k, v in read_ini(P.ini).items():
+        loaded.clear(); loaded.update(read_ini(P.ini))
+        for k in [k for k in svars if k not in loaded and k not in SCHEMA]:   # an extra key gone from the file: not written back
+            del svars[k]
+        for k, v in loaded.items():
             svars.setdefault(k, tk.StringVar()).set(v)
         fill_all()
 

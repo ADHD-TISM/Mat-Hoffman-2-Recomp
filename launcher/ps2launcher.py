@@ -984,6 +984,9 @@ def play(P, C, log, wait=False, extra=()):
     if not disc:
         raise DiscFail("no game image chosen (--disc=FILE)")
     check_disc(C, disc)
+    if not os.path.isfile(P.ini):   # deleted since the build: the defaults again, so the game can save into it
+        with open(P.ini, "w", encoding="utf-8", newline="\n") as f:
+            f.write(default_ini_text())
     args = [P.exe, "--image", os.path.abspath(resolve_image(disc))] + list(extra) + [P.game]
     logpath = _rotate_logs(P)
     # A game built with a watch (game.json "watch_env", e.g. WRC_WATCH_PID) watches this process and closes itself
