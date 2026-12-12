@@ -4,6 +4,7 @@
 /*
 !/.gitignore
 !/README.md
+!/.recomp.json
 !/LICENSE
 !/recomplauncher.json
 !/mhrecomp/

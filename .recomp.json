@@ -1,0 +1,14 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Mat Hoffman's Pro BMX 2",
+  "wikidata": "Q3851680",
+  "system": "PS2",
+  "type": "recomp",
+  "status": "released",
+  "targets": ["Windows"],
+  "approach": "Static recompilation of EE, IOP and VU1 code to C, built on the player's PC from their own disc",
+  "original": {"region": "USA", "revision": "1.00", "serial": "SLUS-20335"},
+  "launchers": [{"path": "recomplauncher.json"}],
+  "maintainers": [{"name": "ADHD-TISM", "link": "https://github.com/ADHD-TISM"}],
+  "notes": "Early work in progress: expect bugs, crashes and missing effects."
+}
