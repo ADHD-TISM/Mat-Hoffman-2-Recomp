@@ -910,6 +910,129 @@ static const char *pfs_src =
     "  for (int y = 0; y < n.y; y++) for (int x = 0; x < n.x; x++) acc += texture(u_tex, base + st * vec2(x, y)).rgb;\n"
     "  o = vec4(acc / float(n.x * n.y), 1.0);\n"
     "}\n";
+/* filter = sharp (sharp-bilinear), enlarging only: each texel is first enlarged by the whole factor u_k with
+   nearest, then the last step to the window is bilinear. Inside a texel the colour is flat; only a band one
+   window pixel wide at each texel edge is blended, so pixels stay crisp but even in size. */
+static GLuint sprog; static GLint su_dst, su_src, su_tex, su_k;
+static const char *sfs_src =
+    "#version 330 core\n"
+    "uniform sampler2D u_tex; uniform vec2 u_k; in vec2 v_uv; out vec4 o;\n"
+    "void main() {\n"
+    "  vec2 ts = vec2(textureSize(u_tex, 0));\n"
+    "  vec2 t = v_uv * ts, i = floor(t), f = t - i - 0.5;\n"
+    "  vec2 r = 0.5 - 0.5 / u_k;\n"
+    "  f = (f - clamp(f, -r, r)) * u_k + 0.5;\n"
+    "  o = vec4(texture(u_tex, (i + f) / ts).rgb, 1.0);\n"
+    "}\n";
+/* filter = fsr: AMD FidelityFX Super Resolution 1 (MIT licence, see docs/third-party.md), enlarging only.
+   Written here in GLSL from AMD's description of the algorithm. Two passes:
+   1. EASU (edge-adaptive spatial upsampling) into fsr_tex at the picture's size on screen: per window pixel,
+      12 source texels around it; the luma gradient of the 4 nearest gives an edge direction and length, and
+      a Lanczos-2-like kernel is stretched along the edge; the result is clamped to the 4 nearest (no ringing).
+   2. RCAS (robust contrast-adaptive sharpening) from fsr_tex to the window: a 5-tap cross whose negative lobe
+      is limited so it cannot push a pixel past its neighbours' range.
+   Source texels are fetched with texelFetch, clamped to the presented rectangle (u_clip), so nothing outside
+   the picture in GS memory bleeds in at the edges. */
+static GLuint eprog, rprog, fsr_tex, fsr_fbo; static int fsr_w, fsr_h, fsr_bad_w, fsr_bad_h;
+static GLint eu_dst, eu_src, eu_tex, eu_rect, eu_out, eu_clip, ru_dst, ru_src, ru_tex, ru_org, ru_size, ru_con;
+static const char *efs_src =
+    "#version 330 core\n"
+    "uniform sampler2D u_tex; uniform vec4 u_rect; uniform vec2 u_out; uniform ivec4 u_clip; out vec4 o;\n"
+    "vec3 tp(ivec2 p) { return texelFetch(u_tex, clamp(p, u_clip.xy, min(u_clip.zw, textureSize(u_tex, 0) - 1)), 0).rgb; }\n"
+    "float lu(vec3 c) { return c.g + 0.5 * (c.r + c.b); }\n"
+    /* one of the 4 nearest texels (C), with A above, B left, D right, E below, weighted by w */
+    "void edge(inout vec2 dir, inout float len, float w, float a, float b, float c, float d, float e) {\n"
+    "  float lx = max(abs(d - c), abs(c - b)); lx = lx > 0.0 ? 1.0 / lx : 0.0;\n"
+    "  float dx = d - b; dir.x += dx * w; lx = clamp(abs(dx) * lx, 0.0, 1.0); len += lx * lx * w;\n"
+    "  float ly = max(abs(e - c), abs(c - a)); ly = ly > 0.0 ? 1.0 / ly : 0.0;\n"
+    "  float dy = e - a; dir.y += dy * w; ly = clamp(abs(dy) * ly, 0.0, 1.0); len += ly * ly * w;\n"
+    "}\n"
+    "void tap(inout vec3 ac, inout float aw, vec2 off, vec2 dir, vec2 len2, float lob, float clp, vec3 c) {\n"
+    "  vec2 v = vec2(dot(off, dir), dot(off, vec2(-dir.y, dir.x))) * len2;\n"
+    "  float d2 = min(dot(v, v), clp);\n"
+    "  float wb = 0.4 * d2 - 1.0, wa = lob * d2 - 1.0;\n"
+    "  wb *= wb; wa *= wa; wb = 1.5625 * wb - 0.5625;\n"
+    "  float w = wb * wa; ac += c * w; aw += w;\n"
+    "}\n"
+    "void main() {\n"
+    "  vec2 pp = u_rect.xy + gl_FragCoord.xy * u_rect.zw / u_out - 0.5;\n"   /* fsr_tex row 0 = the picture's top row */
+    "  vec2 fp = floor(pp); pp -= fp; ivec2 i = ivec2(fp);\n"
+    /*      b c
+          e f g h
+          i j k l
+            n o      f = i; pp = position inside f..k */
+    "  vec3 b = tp(i + ivec2(0, -1)), c = tp(i + ivec2(1, -1));\n"
+    "  vec3 e = tp(i + ivec2(-1, 0)), f = tp(i), g = tp(i + ivec2(1, 0)), h = tp(i + ivec2(2, 0));\n"
+    "  vec3 ii = tp(i + ivec2(-1, 1)), j = tp(i + ivec2(0, 1)), k = tp(i + ivec2(1, 1)), l = tp(i + ivec2(2, 1));\n"
+    "  vec3 n = tp(i + ivec2(0, 2)), oo = tp(i + ivec2(1, 2));\n"
+    "  float bl = lu(b), cl = lu(c), el = lu(e), fl = lu(f), gl = lu(g), hl = lu(h);\n"
+    "  float il = lu(ii), jl = lu(j), kl = lu(k), ll = lu(l), nl = lu(n), ol = lu(oo);\n"
+    "  vec2 dir = vec2(0.0); float len = 0.0;\n"
+    "  edge(dir, len, (1.0 - pp.x) * (1.0 - pp.y), bl, el, fl, gl, jl);\n"
+    "  edge(dir, len, pp.x * (1.0 - pp.y), cl, fl, gl, hl, kl);\n"
+    "  edge(dir, len, (1.0 - pp.x) * pp.y, fl, il, jl, kl, nl);\n"
+    "  edge(dir, len, pp.x * pp.y, gl, jl, kl, ll, ol);\n"
+    "  float dr = dot(dir, dir);\n"
+    "  dir = dr < 1.0 / 32768.0 ? vec2(1.0, 0.0) : dir * inversesqrt(dr);\n"
+    "  len = len * 0.5; len *= len;\n"
+    "  float st = dot(dir, dir) / max(abs(dir.x), abs(dir.y));\n"
+    "  vec2 len2 = vec2(1.0 + (st - 1.0) * len, 1.0 - 0.5 * len);\n"
+    "  float lob = 0.5 + ((1.0 / 4.0 - 0.04) - 0.5) * len, clp = 1.0 / lob;\n"
+    "  vec3 ac = vec3(0.0); float aw = 0.0;\n"
+    "  tap(ac, aw, vec2(0.0, -1.0) - pp, dir, len2, lob, clp, b);\n"
+    "  tap(ac, aw, vec2(1.0, -1.0) - pp, dir, len2, lob, clp, c);\n"
+    "  tap(ac, aw, vec2(-1.0, 1.0) - pp, dir, len2, lob, clp, ii);\n"
+    "  tap(ac, aw, vec2(0.0, 1.0) - pp, dir, len2, lob, clp, j);\n"
+    "  tap(ac, aw, vec2(0.0, 0.0) - pp, dir, len2, lob, clp, f);\n"
+    "  tap(ac, aw, vec2(-1.0, 0.0) - pp, dir, len2, lob, clp, e);\n"
+    "  tap(ac, aw, vec2(1.0, 1.0) - pp, dir, len2, lob, clp, k);\n"
+    "  tap(ac, aw, vec2(2.0, 1.0) - pp, dir, len2, lob, clp, l);\n"
+    "  tap(ac, aw, vec2(2.0, 0.0) - pp, dir, len2, lob, clp, h);\n"
+    "  tap(ac, aw, vec2(1.0, 0.0) - pp, dir, len2, lob, clp, g);\n"
+    "  tap(ac, aw, vec2(1.0, 2.0) - pp, dir, len2, lob, clp, oo);\n"
+    "  tap(ac, aw, vec2(0.0, 2.0) - pp, dir, len2, lob, clp, n);\n"
+    "  vec3 mn = min(min(f, g), min(j, k)), mx = max(max(f, g), max(j, k));\n"
+    "  o = vec4(clamp(ac / aw, mn, mx), 1.0);\n"
+    "}\n";
+static const char *rfs_src =
+    "#version 330 core\n"
+    "uniform sampler2D u_tex; uniform ivec2 u_org, u_size; uniform float u_con; out vec4 o;\n"
+    "vec3 tp(ivec2 p) { return texelFetch(u_tex, clamp(p, ivec2(0), u_size - 1), 0).rgb; }\n"
+    "void main() {\n"
+    "  ivec2 p = ivec2(gl_FragCoord.xy) - u_org; p.y = u_size.y - 1 - p.y;\n"   /* the window counts rows from the bottom */
+    "  vec3 b = tp(p + ivec2(0, -1)), d = tp(p + ivec2(-1, 0)), e = tp(p), f = tp(p + ivec2(1, 0)), h = tp(p + ivec2(0, 1));\n"
+    "  vec3 mn = min(min(b, d), min(f, h)), mx = max(max(b, d), max(f, h));\n"
+    "  vec3 lo = max(-(mn / max(4.0 * mx, vec3(1e-5))), (1.0 - mx) / min(4.0 * mn - 4.0, vec3(-1e-5)));\n"
+    "  float lobe = max(-0.1875, min(max(lo.r, max(lo.g, lo.b)), 0.0)) * u_con;\n"
+    "  o = vec4((lobe * (b + d + f + h) + e) / (4.0 * lobe + 1.0), 1.0);\n"
+    "}\n";
+/* fsr_tex at least w x h (the picture's size on screen); 0 if the GPU refuses it (the present then uses smooth).
+   A refused size is remembered: only a smaller picture (the window made smaller) tries again. */
+static int fsr_ensure(int w, int h) {
+    if (fsr_tex && w <= fsr_w && h <= fsr_h) return 1;
+    if (fsr_bad_w && w >= fsr_bad_w && h >= fsr_bad_h) return 0;
+    if (fsr_tex) { glDeleteTextures(1, &fsr_tex); fsr_tex = 0; }
+    if (!fsr_fbo) glGenFramebuffers(1, &fsr_fbo);
+    int nw = w > fsr_w ? w : fsr_w, nh = h > fsr_h ? h : fsr_h;
+    if (fsr_bad_w) { nw = w; nh = h; }   /* after a refusal: exactly the size needed */
+    glGenTextures(1, &fsr_tex);
+    glBindTexture(GL_TEXTURE_2D, fsr_tex);
+    while (glGetError() != GL_NO_ERROR) {}
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, nw, nh, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glBindFramebuffer(GL_FRAMEBUFFER, fsr_fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, fsr_tex, 0);
+    if (glGetError() != GL_NO_ERROR || glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        LOG("gs: no %dx%d texture for FSR; the smooth filter is used instead\n", nw, nh);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteTextures(1, &fsr_tex); fsr_tex = 0; fsr_w = fsr_h = 0; fsr_bad_w = nw; fsr_bad_h = nh;
+        return 0;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    fsr_w = nw; fsr_h = nh;
+    return 1;
+}
 static const char *wfs_src =
     "#version 330 core\n"
     "uniform sampler2D u_tex, u_old; uniform int u_wrap; uniform uvec4 u_mask; in vec2 v_uv; out vec4 o;\n"
@@ -1564,6 +1687,7 @@ static void present_rect_(u32 fbp, u32 fbw, u32 psm, u32 dbx, u32 dby, u32 w, u3
     shot_frame++;
     int shot = shot_dir && shot_frame % shot_every == 0 && g_frame >= shot_from && g_frame <= shot_to;
     GLuint src = 0; int src_scaled = 0, shown_vh = 0; float u0 = 0, v0 = 0, u1 = 0, v1 = 0;
+    int sx = 0, sy = 0, sw = 0, sh = 0;   /* the same rectangle in texels of src */
     if (fbw && w && h && w <= 2048 && h <= 2048) {
         u32 yoff = 0;
         target *t = is_color_psm(psm) ? find_target(fbp, fbw, psm, &yoff) : 0;
@@ -1571,6 +1695,7 @@ static void present_rect_(u32 fbp, u32 fbw, u32 psm, u32 dbx, u32 dby, u32 w, u3
             src = t->tex; src_scaled = S > 1;
             u0 = (float)dbx / t->w; u1 = (float)(dbx + w) / t->w;
             v0 = (float)(dby + yoff) / TH; v1 = (float)(dby + yoff + h) / TH;
+            sx = (int)dbx * S; sy = (int)(dby + yoff) * S; sw = (int)w * S; sh = (int)h * S;
             if (shot) {
                 u32 *pix = malloc((size_t)w * h * 4);
                 target_read(t, dbx, dby + yoff, w, h, pix);
@@ -1596,6 +1721,7 @@ static void present_rect_(u32 fbp, u32 fbw, u32 psm, u32 dbx, u32 dby, u32 w, u3
             if (shot) write_shot(pix, w, h);
             free(pix);
             src = stage_tex; u1 = (float)w / stage_w; v1 = (float)h / stage_h;
+            sw = (int)w; sh = (int)h;
         }
     }
     if (!shown) { scale_step(0, 0); return; }
@@ -1610,25 +1736,66 @@ static void present_rect_(u32 fbp, u32 fbw, u32 psm, u32 dbx, u32 dby, u32 w, u3
         extern int ws_active(void);
         int vw, vh; view_size(cw, ch, ws_active(), &vw, &vh);   /* ws_active once: the EE thread may change it */
         shown_vh = vh;
-        glViewport((cw - vw) / 2, (ch - vh) / 2, vw, vh);
-        glUseProgram(cprog);
+        int ox = (cw - vw) / 2, oy = (ch - vh) / 2;
+        /* the filter (read once: the menu may change it meanwhile); sharp and fsr only enlarge, so a picture
+           that is reduced (3D resolution above the window) or not enlarged uses smooth; a shader that did not
+           build falls back to smooth, and smooth to bilinear */
+        int f = g_cfg.filter;
+        if (f < 0 || f >= FILTER_N) f = FILTER_SMOOTH;
+        int enlarge = sw > 0 && sh > 0 && vw > sw && vh > sh;
+        if ((f == FILTER_SHARP && (!enlarge || !sprog)) ||
+            (f == FILTER_FSR && (!enlarge || !eprog || !rprog || !fsr_ensure(vw, vh)))) f = FILTER_SMOOTH;
+        if (f == FILTER_SMOOTH && !pprog) f = FILTER_BILINEAR;
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, src);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, g_cfg.smooth ? GL_LINEAR : GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, g_cfg.smooth ? GL_LINEAR : GL_NEAREST);
-        static int bil = -1; if (bil < 0) bil = getenv("GS_PRESENT_BILINEAR") != 0;   /* old filter, for comparison */
-        if (g_cfg.smooth && pprog && !bil) {          /* area filter (supersampling at scale 2-8) */
-            glUseProgram(pprog);
-            glUniform4f(pu_dst, -1, 1, 1, -1);
-            glUniform4f(pu_src, u0, v0, u1, v1);
-            glUniform1i(pu_maxn, src_scaled ? 8 : 4);
-        } else {
-            glUniform4f(cu_dst, -1, 1, 1, -1);       /* GS row 0 at the top */
-            glUniform4f(cu_src, u0, v0, u1, v1);
-            glUniform1i(cu_alpha1, 1);
-        }
+        int lin = f != FILTER_NEAREST;
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, lin ? GL_LINEAR : GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, lin ? GL_LINEAR : GL_NEAREST);
         glBindVertexArray(vao);
-        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        if (f == FILTER_FSR) {
+            /* EASU: source -> fsr_tex at vw x vh */
+            glBindFramebuffer(GL_FRAMEBUFFER, fsr_fbo);
+            glViewport(0, 0, vw, vh);
+            glUseProgram(eprog);
+            glUniform4f(eu_dst, -1, -1, 1, 1);
+            glUniform4f(eu_src, 0, 0, 1, 1);
+            glUniform4f(eu_rect, (float)sx, (float)sy, (float)sw, (float)sh);
+            glUniform2f(eu_out, (float)vw, (float)vh);
+            glUniform4i(eu_clip, sx, sy, sx + sw - 1, sy + sh - 1);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            /* RCAS: fsr_tex -> the window */
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glViewport(ox, oy, vw, vh);
+            glUseProgram(rprog);
+            glBindTexture(GL_TEXTURE_2D, fsr_tex);
+            glUniform4f(ru_dst, -1, -1, 1, 1);
+            glUniform4f(ru_src, 0, 0, 1, 1);
+            glUniform2i(ru_org, ox, oy);
+            glUniform2i(ru_size, vw, vh);
+            glUniform1f(ru_con, 0.870551f);   /* sharpness 0.2 stops (AMD's default): 2^-0.2 */
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            glBindTexture(GL_TEXTURE_2D, src);
+        } else {
+            glViewport(ox, oy, vw, vh);
+            if (f == FILTER_SMOOTH) {                 /* area filter (supersampling at scale 2-8) */
+                glUseProgram(pprog);
+                glUniform4f(pu_dst, -1, 1, 1, -1);
+                glUniform4f(pu_src, u0, v0, u1, v1);
+                glUniform1i(pu_maxn, src_scaled ? 8 : 4);
+            } else if (f == FILTER_SHARP) {
+                glUseProgram(sprog);
+                glUniform4f(su_dst, -1, 1, 1, -1);
+                glUniform4f(su_src, u0, v0, u1, v1);
+                float kx = (float)(vw / sw), ky = (float)(vh / sh);   /* whole enlargement factors, at least 1 */
+                glUniform2f(su_k, kx, ky);
+            } else {                                  /* nearest or bilinear: one tap */
+                glUseProgram(cprog);
+                glUniform4f(cu_dst, -1, 1, 1, -1);   /* GS row 0 at the top */
+                glUniform4f(cu_src, u0, v0, u1, v1);
+                glUniform1i(cu_alpha1, 1);
+            }
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        }
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     }
@@ -1819,6 +1986,22 @@ int gsgl_init(int show_window, int scale) {
         pu_tex = glGetUniformLocation(pprog, "u_tex"); pu_maxn = glGetUniformLocation(pprog, "u_maxn");
         glUseProgram(pprog); glUniform1i(pu_tex, 0);
     } else LOG("gs: area-filter present shader failed; presenting with one bilinear tap\n");
+    if ((sprog = link(cvs_src, sfs_src))) {
+        su_dst = glGetUniformLocation(sprog, "u_dst"); su_src = glGetUniformLocation(sprog, "u_src");
+        su_tex = glGetUniformLocation(sprog, "u_tex"); su_k = glGetUniformLocation(sprog, "u_k");
+        glUseProgram(sprog); glUniform1i(su_tex, 0);
+    } else LOG("gs: sharp-bilinear shader failed; filter = sharp uses smooth\n");
+    eprog = link(cvs_src, efs_src); rprog = link(cvs_src, rfs_src);
+    if (eprog && rprog) {
+        eu_dst = glGetUniformLocation(eprog, "u_dst"); eu_src = glGetUniformLocation(eprog, "u_src");
+        eu_tex = glGetUniformLocation(eprog, "u_tex"); eu_rect = glGetUniformLocation(eprog, "u_rect");
+        eu_out = glGetUniformLocation(eprog, "u_out"); eu_clip = glGetUniformLocation(eprog, "u_clip");
+        ru_dst = glGetUniformLocation(rprog, "u_dst"); ru_src = glGetUniformLocation(rprog, "u_src");
+        ru_tex = glGetUniformLocation(rprog, "u_tex"); ru_org = glGetUniformLocation(rprog, "u_org");
+        ru_size = glGetUniformLocation(rprog, "u_size"); ru_con = glGetUniformLocation(rprog, "u_con");
+        glUseProgram(eprog); glUniform1i(eu_tex, 0);
+        glUseProgram(rprog); glUniform1i(ru_tex, 0);
+    } else { eprog = rprog = 0; LOG("gs: FSR shaders failed; filter = fsr uses smooth\n"); }
     if ((wprog = link(cvs_src, wfs_src))) {
         wu_dst = glGetUniformLocation(wprog, "u_dst"); wu_src = glGetUniformLocation(wprog, "u_src");
         wu_tex = glGetUniformLocation(wprog, "u_tex");

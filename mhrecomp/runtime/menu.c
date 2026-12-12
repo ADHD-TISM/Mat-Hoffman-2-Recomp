@@ -59,7 +59,8 @@ static void value_text(int i, char *out, size_t n) {
     case IT_WIDE: snprintf(out, n, "%s%s", g_cfg.widescreen ? "On (16:9)" : "Off (4:3)",
                            g_cfg.widescreen != ws_active() ? ", next race" : ""); break;
     case IT_ASPECT: snprintf(out, n, "%s", g_cfg.stretch ? "Stretch to window" : "Keep shape"); break;
-    case IT_FILTER: snprintf(out, n, "%s", g_cfg.smooth ? "Smooth" : "Sharp pixels"); break;
+    case IT_FILTER: { static const char *const t[FILTER_N] = { "Sharp pixels", "Smooth", "Bilinear", "Sharp bilinear", "FSR 1" };
+                      snprintf(out, n, "%s", t[g_cfg.filter]); break; }
     case IT_FULL: snprintf(out, n, "%s", gsgl_is_fullscreen() ? "On" : "Off"); break;
     case IT_VSYNC: snprintf(out, n, "%s", g_cfg.vsync ? "On" : "Off"); break;
     case IT_SCALE:
@@ -78,7 +79,7 @@ static void value_text(int i, char *out, size_t n) {
 static void ini_value(int i, char *out, size_t n) {
     switch (i) {
     case IT_ASPECT: snprintf(out, n, "%s", g_cfg.stretch ? "stretch" : "4:3"); break;
-    case IT_FILTER: snprintf(out, n, "%s", g_cfg.smooth ? "smooth" : "nearest"); break;
+    case IT_FILTER: snprintf(out, n, "%s", cfg_filter_name[g_cfg.filter]); break;
     case IT_FULL: snprintf(out, n, "%d", gsgl_is_fullscreen()); break;
     case IT_SCALE: if (gsgl_scale_match()) snprintf(out, n, "match"); else snprintf(out, n, "%d", gsgl_scale()); break;
     case IT_VOLUME: snprintf(out, n, "%d", g_spu_volume); break;
@@ -93,7 +94,12 @@ static void change(int i, int dir) {
     switch (i) {
     case IT_WIDE: g_cfg.widescreen = !g_cfg.widescreen; break;
     case IT_ASPECT: g_cfg.stretch = !g_cfg.stretch; break;
-    case IT_FILTER: g_cfg.smooth = !g_cfg.smooth; break;
+    case IT_FILTER: {   /* Smooth, Bilinear, Sharp bilinear, FSR 1, Sharp pixels, and round again */
+        static const int order[FILTER_N] = { FILTER_SMOOTH, FILTER_BILINEAR, FILTER_SHARP, FILTER_FSR, FILTER_NEAREST };
+        int k = 0; while (k < FILTER_N - 1 && order[k] != g_cfg.filter) k++;
+        g_cfg.filter = order[(k + (dir > 0 ? 1 : FILTER_N - 1)) % FILTER_N];
+        break;
+    }
     case IT_FULL: gsgl_set_fullscreen(!gsgl_is_fullscreen()); break;
     case IT_VSYNC: g_cfg.vsync = !g_cfg.vsync; gsgl_recheck_vsync(); break;
     case IT_SCALE: {   /* 1x .. the GPU's largest, then "match window", then round again */

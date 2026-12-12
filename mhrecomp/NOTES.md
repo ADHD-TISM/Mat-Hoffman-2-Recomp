@@ -596,3 +596,16 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   after about frame 5000 (the rider's path changes), the same build repeats.
 - Not measured: 4x at 3440x1440 holding 60 fps. Fullscreen runs on 2026-12-12 had 1300 to 2200 slow frames for
   the old build at 2x and 4x as well, with other recomps' tests using about 5 cores; repeat on a quiet machine.
+
+## Output filters (2026-12-12)
+- `filter` = smooth (default: the area filter) | bilinear | sharp | fsr | nearest; menu, mh2.ini, both launchers.
+  An unknown value keeps smooth. GS_PRESENT_BILINEAR is gone: `filter = bilinear` is the same one tap.
+- sharp = sharp-bilinear: whole-factor nearest, then one bilinear step (gs_gl.c sfs_src).
+- fsr = AMD FSR 1, written in GLSL from the algorithm (credit: docs/third-party.md): EASU from the source into
+  fsr_tex at the picture's size on screen (12 texelFetch taps clamped to the presented rectangle), then RCAS
+  (sharpness 0.2 stops) to the window. If fsr_tex cannot be made, smooth is used until the picture on screen gets smaller.
+- sharp and fsr only enlarge: when the source (GS size x scale) is not smaller than the picture on screen in both
+  directions they use smooth, so at a high scale or with match window they look like smooth.
+- Tested: GS_SHOT_WINDOW=1 shots of all five in a 3440x1440 window at 1x (and fsr at 3x) look right; the GS
+  target shots of the five runs are identical (gs_thread = 0). Menu: right x3 from smooth saves fsr, left saves
+  nearest, right x5 comes back to smooth.

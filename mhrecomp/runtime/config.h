@@ -5,6 +5,12 @@
 
 #define SCALE_MATCH (-1)    /* scale = match: the 3D resolution follows the window height (gs_gl.c match_scale) */
 
+/* filter = nearest | smooth | bilinear | sharp | fsr (cfg_filter_name). smooth averages the texels each window
+   pixel covers (area filter); sharp (sharp-bilinear) and fsr (AMD FSR 1: EASU + RCAS) only enlarge, so when the
+   picture is reduced (3D resolution above the window) they use the smooth filter. */
+enum { FILTER_NEAREST, FILTER_SMOOTH, FILTER_BILINEAR, FILTER_SHARP, FILTER_FSR, FILTER_N };
+extern const char *const cfg_filter_name[FILTER_N];
+
 enum { CFG_UP, CFG_DOWN, CFG_LEFT, CFG_RIGHT, CFG_START, CFG_SELECT, CFG_CROSS, CFG_CIRCLE,
        CFG_SQUARE, CFG_TRIANGLE, CFG_L1, CFG_R1, CFG_L2, CFG_R2, CFG_L3, CFG_R3,
        CFG_LS_UP, CFG_LS_DOWN, CFG_LS_LEFT, CFG_LS_RIGHT,
@@ -17,7 +23,7 @@ typedef struct {
     int skip_intro;         /* 1 = press Start for the player during the boot movies */
     int widescreen;         /* 1 = 16:9: wider 3D view (camera hook in main.c) and a 16:9 picture */
     int stretch;            /* 1 = fill the window instead of 4:3 */
-    int smooth;             /* 1 = linear filter when enlarging, 0 = nearest */
+    int filter;             /* FILTER_*: how the picture reaches the window (gs_gl.c present_rect_) */
     int frame_limit;        /* 0 = run as fast as possible */
     int vsync;              /* 1 = present in step with a 60/120 Hz display (gs_gl.c choose_vsync) */
     int gamepad;            /* 0 = ignore XInput pads */

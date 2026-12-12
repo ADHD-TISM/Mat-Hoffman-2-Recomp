@@ -244,12 +244,30 @@
       "id": "filter",
       "label": "Picture filter",
       "group": "Picture",
-      "help": "How the picture is enlarged to the window.",
+      "help": "How the picture is enlarged to the window. Smooth blends; Sharp bilinear keeps pixels crisp and even; FSR 1 sharpens edges. Sharp bilinear and FSR 1 only enlarge: with a 3D resolution above the window they act as Smooth.",
       "choices": [
         {
           "label": "Smooth",
           "set": {
             "filter": "smooth"
+          }
+        },
+        {
+          "label": "Bilinear",
+          "set": {
+            "filter": "bilinear"
+          }
+        },
+        {
+          "label": "Sharp bilinear",
+          "set": {
+            "filter": "sharp"
+          }
+        },
+        {
+          "label": "FSR 1 (AMD)",
+          "set": {
+            "filter": "fsr"
           }
         },
         {

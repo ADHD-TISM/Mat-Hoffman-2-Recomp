@@ -923,8 +923,10 @@ SETTINGS = [
      "Not working in this game yet: there is no 3D view hook, so 1 gives no wider view"),
     ("aspect", "Video", "Aspect ratio", "choice", ["4:3", "stretch"], "4:3",
      "4:3 = console shape with black bars, stretch = fill the window"),
-    ("filter", "Video", "Picture filter", "choice", ["smooth", "nearest"], "smooth",
-     "How the picture is enlarged to the window: smooth = blended, nearest = sharp pixels"),
+    ("filter", "Video", "Picture filter", "choice", ["smooth", "bilinear", "sharp", "fsr", "nearest"], "smooth",
+     "How the picture reaches the window: smooth = blended (supersampled at 2x-8x), bilinear = one blended tap, "
+     "sharp = sharp-bilinear (crisp, even pixels), fsr = AMD FSR 1 (sharpened edges), nearest = sharp pixels. "
+     "sharp and fsr only enlarge: above the window's size they act as smooth"),
     ("volume", "Audio", "Volume (%)", "choice", ["100", "75", "50", "25", "0"], "100",
      "Game sound volume in percent (music, effects and movie sound)"),
     ("gs_thread", "Debug", "Graphics on its own thread", "bool", B01, "1",

@@ -17,7 +17,7 @@ and a search of `runtime/` and `launcher/`. "Not found" means a search did not f
 | 1 | Settings menu | Partial | Overlay menu (`menu.c`, Esc or Back+Start, pauses the game): widescreen, picture shape, filter, fullscreen, vsync, 3D resolution, volume, gamepad, vibration, player 2 pad, Exit; changes saved to `mh2.ini` when one was read at start-up. RecompLauncher's settings page rebinds keys; the old launcher has Reset to defaults | In the overlay: remap page, Undo / Reset to defaults, performance page, rebindable menu key |
 | 2 | Graphics API | Partial | OpenGL 3.3 renderer (`gs_gl.c`), on a graphics thread by default (`gs_thread = 0` runs it on the emulation thread); batched draws; texture cache on GS texture state and source bytes | Vulkan back end (WRC has one); NVIDIA and Intel checks (built on AMD) |
 | 3 | Display and window | Partial | Windowed, borderless fullscreen (F11, Alt+Enter), `window_size`, `frame_limit`; vsync pacing near 60/120/180/240 Hz, timer pacing at other rates; opens on a secondary or 3440x1440 monitor (`GS_PRIMARY_MONITOR` for the primary) | Exclusive fullscreen, monitor picker by name, frame cap in 1 fps steps; VRR and HDR not checked |
-| 4 | Resolution scaling | Partial | Internal resolution 1x to 8x and "match window" (`scale = 1..8 / match`; menu, `mh2.ini`, `--scale`, both launchers), changed live; the GPU's texture limit caps it, and a refused texture lowers it one step; nearest or smooth (area filter when reducing, bilinear when enlarging) output | Bilinear, sharp-bilinear and FSR 1 output filters; 2D layers (HUD, text, FMV) scaled apart from 3D; seam, sprite-gap and crack fixes; 4x at 3440x1440 at 60 fps not measured |
+| 4 | Resolution scaling | Partial | Internal resolution 1x to 8x and "match window" (`scale = 1..8 / match`; menu, `mh2.ini`, `--scale`, both launchers), changed live; the GPU's texture limit caps it, and a refused texture lowers it one step; output filters smooth (area filter), bilinear, sharp-bilinear, FSR 1 (EASU + RCAS) and nearest (`filter`; menu, both launchers) | 2D layers (HUD, text, FMV) scaled apart from 3D; seam, sprite-gap and crack fixes; 4x at 3440x1440 at 60 fps not measured |
 | 5 | Widescreen | None | A 16:9 picture option (stretches the 4:3 picture) | No 3D hook: the option gives no wider view (NOTES.md). Hor+ projection hook, culling, HUD anchoring, then 21:9 and 32:9 |
 | 9 | Save files | Done | Memory card as files; temp file and rename at Close; undo of deleted files; 3 card backups (`memcard\backup1..3`); one running copy per folder; `tools/test_mc.c` (47 checks, kills during a save) | Saves under the user profile (they sit in the game folder); the two files of a save are safe one by one, not as a pair; card image import / export |
 | 10 | Controllers | Partial | Keyboard (keys rebound in `mh2.ini` or RecompLauncher), XInput pads with fixed stick dead zones, retry of empty slots, player 2, rumble | SDL pads (PlayStation, Switch; BMX 2 has SDL3); remap in the menu; dead zone setting; unplug-to-pause check |
@@ -26,7 +26,7 @@ and a search of `runtime/` and `launcher/`. "Not found" means a search did not f
 | 15 | Logging and crashes | Partial | `mh2.log`; RecompLauncher keeps `mh2.1.log` and `mh2.2.log`, the old launcher `mh2.prev.log`; crash minidump `mh2_crash.dmp`, "CRASH:" log lines and a message box in window runs | Last 10 logs; logs under the user profile; "Open log folder" in the menu; copy-to-clipboard on the crash box |
 | 16 | Regression tests | Partial | `--turbo`, `PAD_SCRIPT`/`PAD2_SCRIPT`, `GS_SHOT` dumps, `VU_CHECK`, `CRASH_TEST`, `MENU_TEST`, soak scripts; the exit report lists slow frames, the worst frames and present gaps | A golden-image compare tool; a stored replay per level; a 99th-percentile regression threshold |
 | 17 | Config versioning | None | Unknown keys ignored; some values clamped (`scale`, `volume`) | A version line, step-by-step migration with a backup, clamping of every value |
-| 18 | Licences | Partial | MIT `LICENSE`; release zips carry `THIRD_PARTY_NOTICES.txt` with the embedded Python's licence | Complete third-party list (MinGW runtime and others); an About page |
+| 18 | Licences | Partial | MIT `LICENSE`; release zips carry `THIRD_PARTY_NOTICES.txt` with the embedded Python's licence; `docs/third-party.md` credits AMD FSR 1 (MIT) | Complete third-party list (MinGW runtime and others); an About page |
 
 ## P1 and P2
 
@@ -47,7 +47,8 @@ In this order. Section 4 first: the user named graphics upscaling a main item (2
 1. Resolution scaling (4):
    1. Done 2026-12-12: internal resolution up to 8x, plus "match window" (picks the smallest scale whose picture
       is at least as tall as the picture on screen: 4x at 3440x1440). 8x used 1.3 GB of GPU memory on the route.
-   2. Output filters: bilinear, sharp-bilinear, FSR 1.
+   2. Done 2026-12-12: output filters bilinear, sharp-bilinear and FSR 1 (`filter = bilinear | sharp | fsr`); sharp and
+      fsr only enlarge, so above the window's size they act as smooth. Credit in `docs/third-party.md`.
    3. 2D layers (HUD, text, FMV) scaled apart from 3D.
    4. Upscale artifacts: seams, sprite gaps, cracks.
    5. Research only: can motion vectors come from VU1 output (for FSR 2/3, DLSS, XeSS, all P2)? Report before building.
