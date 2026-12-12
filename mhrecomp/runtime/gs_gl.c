@@ -841,7 +841,7 @@ decode:;
 static gs_vertex vb[MAXV];
 static u32 nv;
 static gs_draw_state cur;
-static int have;
+static int have, cur_flat;   /* cur_flat: the batch's primitives are flat 2D (u_snap, above 1x only) */
 static GLuint fb_tex; static int fb_w, fb_h;   /* copy of a target that is drawn and sampled at once */
 static u64 n_batches, n_draw_verts, n_culled, n_mip_batches, n_mip_skip0;
 /* 1x1 black: level 0 of a mipmapped batch that never samples it */
@@ -886,9 +886,19 @@ static GLint vbo_put(const gs_vertex *v, u32 n) {
 }
 
 void gsgl_draw(const gs_draw_state *st, const gs_vertex *v, u32 n, int same) {
+    /* above 1x, each textured triangle is flat 2D or not (u_snap): the same Q on its vertices (or UV) and every
+       corner on a whole pixel. A batch holds one kind, so a flat HUD strip is not switched off by its neighbours.
+       At 1x this is never computed and batches stay as before. A draw that samples its own frame buffer is never
+       flat, so such draws are never split (each batch copies the frame buffer once, gsgl_flush src == t). */
+    int flat = 0;
+    if (S > 1 && g_cfg.hud_snap && st->prim == 2 && st->tme && st->tbp != st->fbp) {
+        flat = 1;
+        for (u32 i = 0; i < n && flat; i++)
+            flat = (st->fst || v[i].q == v[0].q) && v[i].x == floorf(v[i].x) && v[i].y == floorf(v[i].y);
+    }
     /* same: cur already holds st (only gsgl_draw sets cur, from the state passed) */
-    if (have && (nv + n > MAXV || (!same && memcmp(st, &cur, sizeof cur)))) gsgl_flush();
-    if (!have) { cur = *st; have = 1; }
+    if (have && (nv + n > MAXV || (!same && memcmp(st, &cur, sizeof cur)) || flat != cur_flat)) gsgl_flush();
+    if (!have) { cur = *st; have = 1; cur_flat = flat; }
     memcpy(vb + nv, v, n * sizeof *v);
     nv += n;
 }
@@ -1265,15 +1275,12 @@ void gsgl_flush(void) {
         int lin = st.mmag;   /* magnification filter stands in for both */
         U1i(U.linear, lin);
         /* flat 2D triangles for the u_snap test in the shader (0 at 1x): not sprites, not a render target as the
-           texture (already point-fetched at the 1x grid), the same Q on every vertex (or UV) and every corner on a
-           whole pixel (a fractional edge could snap a pixel to a block origin outside the triangle) */
-        int flat = 0;
-        if (S > 1 && g_cfg.hud_snap && st.prim == 2 && tmx == 1.0f) {
-            flat = 1;
-            for (u32 i = 0; i < n && flat; i++)
-                flat = (st.fst || vb[i].q == vb[0].q) && vb[i].x == floorf(vb[i].x) && vb[i].y == floorf(vb[i].y);
-        }
-        U1f(U.snap, flat ? (float)S : 0.0f);
+           texture (already point-fetched at the 1x grid); per primitive the same Q on its vertices (or UV) and every
+           corner on a whole pixel (a fractional edge could snap a pixel to a block origin outside the triangle).
+           Known limits: a pixel next to a diagonal edge of a lone 2D triangle can take its texel from just outside
+           it; a quad with one fractional corner off its diagonal snaps one half only (a seam on the diagonal).
+           Neither was seen in the game's 2D. */
+        U1f(U.snap, cur_flat && tmx == 1.0f ? (float)S : 0.0f);   /* cur_flat: gsgl_draw, per primitive */
         U1i(U.rt24, rt24); U1i(U.aem, st.aem); U1f(U.ta0, (float)st.ta0);
         U2f(U.tsize, (float)(1u << st.tw), (float)(1u << st.th));
         U4f(U.tmap, tmx, tmy, tox, toy);
