@@ -39,10 +39,10 @@ static volatile int open_request;
 
 /* ---- items ---------------------------------------------------------------------- */
 enum { IT_RESUME, IT_HDR_DISPLAY, IT_WIDE, IT_ASPECT, IT_FILTER, IT_FULL, IT_VSYNC, IT_SCALE,
-       IT_HDR_SOUND, IT_VOLUME, IT_HDR_CONTROLS, IT_PAD, IT_RUMBLE, IT_PAD2, IT_HDR_GAME, IT_INTRO, IT_EXIT, IT_N };
+       IT_HDR_SOUND, IT_VOLUME, IT_HDR_CONTROLS, IT_PAD, IT_RUMBLE, IT_PAD2, IT_HDR_GAME, IT_INTRO, IT_UNDO, IT_RESET, IT_EXIT, IT_N };
 static const char *const label[IT_N] = {
     "Resume", "Display", "Widescreen", "Picture shape", "Filter", "Fullscreen", "Vsync", "3D resolution",
-    "Sound", "Volume", "Controls", "Gamepad", "Vibration", "Player 2 pad", "Game", "Intro movies", "Exit game",
+    "Sound", "Volume", "Controls", "Gamepad", "Vibration", "Player 2 pad", "Game", "Intro movies", "Undo changes", "Reset to defaults", "Exit game",
 };
 static int is_header(int i) { return i == IT_HDR_DISPLAY || i == IT_HDR_SOUND || i == IT_HDR_CONTROLS || i == IT_HDR_GAME; }
 static const char *const ini_key[IT_N] = {
@@ -51,7 +51,53 @@ static const char *const ini_key[IT_N] = {
     [IT_RUMBLE] = "rumble", [IT_PAD2] = "pad2", [IT_INTRO] = "skip_intro",
 };
 
-static int sel = IT_RESUME, exit_armed, dirty[IT_N];
+static int sel = IT_RESUME, exit_armed, reset_armed, dirty[IT_N];
+
+/* Undo changes / Reset to defaults: each setting as one number, read and set the way change() does */
+static int get_val(int i) {
+    switch (i) {
+    case IT_WIDE: return g_cfg.widescreen;
+    case IT_ASPECT: return g_cfg.stretch;
+    case IT_FILTER: return g_cfg.filter;
+    case IT_FULL: return gsgl_is_fullscreen();
+    case IT_VSYNC: return g_cfg.vsync;
+    case IT_SCALE: return gsgl_scale_match() ? SCALE_MATCH : gsgl_scale();
+    case IT_VOLUME: return g_spu_volume;
+    case IT_PAD: return g_cfg.gamepad;
+    case IT_RUMBLE: return g_cfg.rumble;
+    case IT_PAD2: return g_cfg.pad2;
+    case IT_INTRO: return g_cfg.skip_intro;
+    }
+    return 0;
+}
+static void set_val(int i, int v) {
+    switch (i) {
+    case IT_WIDE: g_cfg.widescreen = v; break;
+    case IT_ASPECT: g_cfg.stretch = v; break;
+    case IT_FILTER: g_cfg.filter = v; break;
+    case IT_FULL: gsgl_set_fullscreen(v); break;
+    case IT_VSYNC: g_cfg.vsync = v; gsgl_recheck_vsync(); break;
+    case IT_SCALE: gsgl_request_scale(v); break;
+    case IT_VOLUME: g_spu_volume = v; break;
+    case IT_PAD: g_cfg.gamepad = v; break;
+    case IT_RUMBLE: g_cfg.rumble = v; break;
+    case IT_PAD2: g_cfg.pad2 = v; break;
+    case IT_INTRO: g_cfg.skip_intro = v; break;
+    }
+}
+static int settable(int i) { return ini_key[i] != 0; }
+/* the defaults a new mh2.ini has (launcher/game.json ini_defaults); 3D resolution 2x */
+static int default_val(int i) {
+    switch (i) {
+    case IT_FILTER: return FILTER_SMOOTH;
+    case IT_SCALE: return 2;
+    case IT_VSYNC: case IT_PAD: case IT_RUMBLE: case IT_PAD2: return 1;
+    case IT_VOLUME: return 100;
+    case IT_INTRO: return SKIP_AFTER_FIRST;
+    }
+    return 0;   /* widescreen off, picture shape 4:3, fullscreen off */
+}
+static int opened_val[IT_N];   /* each setting when the menu opened (Undo changes) */
 
 static void value_text(int i, char *out, size_t n) {
     out[0] = 0;
@@ -73,6 +119,7 @@ static void value_text(int i, char *out, size_t n) {
     case IT_PAD2: snprintf(out, n, "%s", g_cfg.pad2 == 0 ? "Off" : g_cfg.pad2 == 2 ? "First gamepad" : "Second gamepad"); break;
     case IT_INTRO: snprintf(out, n, "%s", g_cfg.skip_intro == SKIP_ALWAYS ? "Always skip" :
                             g_cfg.skip_intro == SKIP_NEVER ? "Always play" : "Skip after first start"); break;
+    case IT_RESET: snprintf(out, n, "%s", reset_armed ? "Press again to reset" : ""); break;
     case IT_EXIT: snprintf(out, n, "%s", exit_armed ? "Press again to exit" : ""); break;
     }
 }
@@ -308,7 +355,7 @@ static int held_any(void) {
 }
 
 static void move(int d) {
-    exit_armed = 0;
+    exit_armed = reset_armed = 0;
     do { sel = (sel + d + IT_N) % IT_N; } while (is_header(sel));
 }
 
@@ -332,8 +379,9 @@ static int test_next(void);
 static void run_menu(void) {
     g_menu_open = 1;
     pad_rumble_stop();
-    sel = IT_RESUME; exit_armed = 0; nkeys = 0;
+    sel = IT_RESUME; exit_armed = reset_armed = 0; nkeys = 0;
     memset(dirty, 0, sizeof dirty);
+    for (int i = 0; i < IT_N; i++) if (settable(i)) opened_val[i] = get_val(i);
     snapshot();                             /* the panel is ready before it shows */
     g_menu_visible = 1;
     pad_prev = pad_menu_buttons();          /* the buttons that opened it are not presses */
@@ -357,6 +405,19 @@ static void run_menu(void) {
                 else if (sel == IT_EXIT) {
                     if (exit_armed) { LOG("menu: exit\n"); menu_save_pending(); pad_rumble_stop(); exit(0); }
                     exit_armed = 1;
+                } else if (sel == IT_UNDO) {   /* every setting back to its value when the menu opened; nothing to save */
+                    int k = 0;
+                    for (int i = 0; i < IT_N; i++) if (settable(i)) { if (get_val(i) != opened_val[i]) { set_val(i, opened_val[i]); k++; } dirty[i] = 0; }
+                    LOG("menu: undo, %d settings restored\n", k);
+                } else if (sel == IT_RESET) {  /* press twice: every setting to its default, saved on close */
+                    if (reset_armed) {
+                        int k = 0;
+                        /* every setting is written, not only the changed ones: the live value can differ from the file
+                           (F11, --scale, SPU_VOLUME), and the file must hold the defaults afterwards */
+                        for (int i = 0; i < IT_N; i++) if (settable(i)) { if (get_val(i) != default_val(i)) { set_val(i, default_val(i)); k++; } dirty[i] = 1; }
+                        LOG("menu: reset to defaults, %d settings changed\n", k);
+                        reset_armed = 0;
+                    } else reset_armed = 1;
                 } else change(sel, 1);
                 break;
             }

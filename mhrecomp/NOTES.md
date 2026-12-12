@@ -642,3 +642,11 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   sample point above 1x. Sprites have their own state class 3 now (gs.c get_state), so fonts stay sharp.
 - Finding draws: LOG_GS_FROM=<frame> with ref.sh, then the batch lines; logging every vertex of small batches
   was a temporary local change.
+
+## Menu: Undo changes, Reset to defaults (2026-12-12)
+- Game > Undo changes puts every setting back to its value when the menu opened and saves nothing. Game > Reset to
+  defaults (press twice) sets the defaults a new mh2.ini has (scale 2, smooth, vsync on, volume 100, gamepad,
+  vibration, player 2 on the second pad, intro after first start, widescreen off, 4:3, windowed) and writes every
+  setting on close, because the live value can differ from the file (F11, --scale, SPU_VOLUME).
+- Tested with MENU_TEST: change + Undo leaves the file alone; Reset writes the defaults; Reset + Undo leaves the
+  file alone; Reset with --scale 2 live and scale = 4 in the file writes scale = 2.
