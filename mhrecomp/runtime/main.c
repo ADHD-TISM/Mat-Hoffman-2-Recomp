@@ -81,9 +81,18 @@ static LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep) {
         static char buf[64 << 10]; DWORD got = 0, w;
         HANDLE in = CreateFileA("mh2.ini", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
         if (in != INVALID_HANDLE_VALUE) {
-            ReadFile(in, buf, sizeof buf, &got, NULL); CloseHandle(in);
             HANDLE out = CreateFileA(crash_ini, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-            if (out != INVALID_HANDLE_VALUE) { ini = WriteFile(out, buf, got, &w, NULL) && w == got; CloseHandle(out); }
+            if (out != INVALID_HANDLE_VALUE) {   /* to the end of the file, every read and write checked */
+                ini = 1;
+                for (;;) {
+                    if (!ReadFile(in, buf, sizeof buf, &got, NULL)) { ini = 0; break; }
+                    if (!got) break;
+                    if (!WriteFile(out, buf, got, &w, NULL) || w != got) { ini = 0; break; }
+                }
+                CloseHandle(out);
+                if (!ini) DeleteFileA(crash_ini);   /* no partial copy under the final name */
+            }
+            CloseHandle(in);
         }
         crash_log("CRASH: %s\n", ini ? "mh2.ini copied" : "mh2.ini not copied");
     }
