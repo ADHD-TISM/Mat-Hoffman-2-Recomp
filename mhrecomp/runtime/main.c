@@ -377,7 +377,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--log-spu") && i + 1 < argc) g_log_spu = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--log-pad")) { extern int g_log_pad; g_log_pad = 1; }
         else if (!strcmp(argv[i], "--no-window")) show_window = 0;
-        else if (!strcmp(argv[i], "--scale") && i + 1 < argc) { gs_scale = atoi(argv[++i]); scale_given = 1; }
+        else if (!strcmp(argv[i], "--scale") && i + 1 < argc) {   /* 1..8 or match */
+            i++; gs_scale = !strcmp(argv[i], "match") ? SCALE_MATCH : atoi(argv[i]); scale_given = 1;
+        }
         else if (!strcmp(argv[i], "--image") && i + 1 < argc) {
             /* made absolute now: the disc folder below becomes the current directory */
             /* UTF-8 (utf8.manifest) takes up to 3 bytes a letter: room for that; a name still too long fails here,

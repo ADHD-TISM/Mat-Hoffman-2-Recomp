@@ -53,7 +53,7 @@
   [
    "scale",
    "2",
-   "Internal 3D resolution: 1 = original PS2, 2-4 = sharper"
+   "Internal 3D resolution: 1 = original PS2, 2-8 = sharper (limited by the GPU), match = follow the window height"
   ],
   [
    "fullscreen",
@@ -112,7 +112,7 @@
     "id": "scale",
     "label": "Internal resolution",
     "group": "Picture",
-    "help": "How sharp the 3D is drawn. 1x is the PS2's own; 2x to 4x also smooth the edges.",
+    "help": "How sharp the 3D is drawn. 1x is the PS2's own; 2x to 8x also smooth the edges (more GPU work). Match window picks the scale that fills the window.",
     "choices": [
      {
       "label": "1x (original)",
@@ -136,6 +136,36 @@
       "label": "4x",
       "set": {
        "scale": "4"
+      }
+     },
+     {
+      "label": "5x",
+      "set": {
+       "scale": "5"
+      }
+     },
+     {
+      "label": "6x",
+      "set": {
+       "scale": "6"
+      }
+     },
+     {
+      "label": "7x",
+      "set": {
+       "scale": "7"
+      }
+     },
+     {
+      "label": "8x",
+      "set": {
+       "scale": "8"
+      }
+     },
+     {
+      "label": "Match window",
+      "set": {
+       "scale": "match"
       }
      }
     ],

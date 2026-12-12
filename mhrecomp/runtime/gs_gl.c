@@ -179,10 +179,20 @@ static BOOL CALLBACK mon_cb(HMONITOR m, HDC d, LPRECT r, LPARAM p) {
 int gsgl_window_shown(void) { return wnd && shown; }
 int gsgl_is_fullscreen(void) { return is_full; }
 void gsgl_set_fullscreen(int on) { if (wnd && shown) set_fullscreen(wnd, on); }
-static volatile int vsync_recheck, scale_req;
+/* 3D resolution. scale_req (menu, EE thread): 0 = none, 1..8, or SCALE_MATCH ("match window": the present picks
+   the scale whose picture is at least as tall as the window's, see scale_step). max_S: the largest scale whose
+   widest target (FBW 32 = 2048 GS pixels) fits the GPU's texture size, 8 at most; lowered when the GPU refuses a
+   texture (gpu_oom). S itself belongs to the graphics thread; S_pub is its copy for the EE thread (the menu). */
+static volatile int vsync_recheck;
+static int scale_req, match_on, S_pub = 2, max_S = 8;   /* shared by both threads: only through ald / ast */
+static inline int ald(int *p) { return __atomic_load_n(p, __ATOMIC_ACQUIRE); }
+static inline void ast(int *p, int v) { __atomic_store_n(p, v, __ATOMIC_RELEASE); }
+static int max_tex = 16384;   /* GL_MAX_TEXTURE_SIZE (graphics thread) */
 void gsgl_recheck_vsync(void) { vsync_recheck = 1; }
-void gsgl_request_scale(int s) { scale_req = s; }
-int gsgl_scale(void) { return scale_req ? scale_req : S; }
+void gsgl_request_scale(int s) { ast(&scale_req, s); }
+int gsgl_scale(void) { int r = ald(&scale_req), m = ald(&max_S); return r > 0 ? (r > m ? m : r) : ald(&S_pub); }
+int gsgl_scale_match(void) { int r = ald(&scale_req); return r ? r == SCALE_MATCH : ald(&match_on); }
+int gsgl_scale_max(void) { return ald(&max_S); }
 int gsgl_has_focus(void) { return wnd && shown && GetForegroundWindow() == wnd; }
 
 /* The window was closed: end the game, but let a save finish first (it is two files, seconds apart at most). Not
@@ -387,10 +397,28 @@ static GLuint link(const char *vs, const char *fs) {
     return p;
 }
 
+/* set when the GPU refused a large texture (targets, Z, scratch at a high scale): the next present lowers the
+   3D resolution and makes that the limit (scale_step); gpu_cap > 0 is the highest scale known to fit. The
+   refused texture is deleted and new_tex returns 0: draws into it do nothing and a target made on it is marked
+   bad (never written back to GS memory) until apply_scale frees it. */
+static int gpu_oom, gpu_cap;
+static int oom_test;   /* GS_OOM_TEST=<n> (test, read at start-up): the n-th large texture is refused as out of memory */
 static GLuint new_tex(int w, int h, GLenum ifmt, GLenum fmt, GLenum type) {
     GLuint t; glGenTextures(1, &t);
     glBindTexture(GL_TEXTURE_2D, t);
+    int big = (size_t)w * h >= ((size_t)4 << 20);    /* only these can run out: small ones skip the glGetError */
+    if (big) while (glGetError() != GL_NO_ERROR) {}
     glTexImage2D(GL_TEXTURE_2D, 0, ifmt, w, h, 0, fmt, type, NULL);
+    if (big) {   /* no memory, or wider than the GPU allows (a target of FBW over 32 at a high scale) */
+        GLenum e = glGetError();
+        if (oom_test > 0 && --oom_test == 0) e = GL_OUT_OF_MEMORY;
+        if (e == GL_OUT_OF_MEMORY || e == GL_INVALID_VALUE) {
+            if (!gpu_oom) LOG("gs: GPU refused a %dx%d texture (%s)\n", w, h, e == GL_OUT_OF_MEMORY ? "out of memory" : "too large");
+            gpu_oom = 1;
+            glDeleteTextures(1, &t);
+            return 0;
+        }
+    }
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -444,6 +472,7 @@ typedef struct {
     u32 want_rows;                       /* page rows textures read this frame: captured at present */
     struct { GLuint pbo; u32 rows, y0, h, bytes; int pending; u64 frame; } cap[2];   /* async captures (sync_for_texture) */
     GLuint ztex; u32 zbp;    /* depth attached now */
+    int bad;                 /* the GPU refused its texture (new_tex): never written back */
 } target;
 static target tg[NT];
 /* local[x]: column x of this Z buffer was last written in local memory (a GS
@@ -567,7 +596,7 @@ static u64 n_downloads, n_dl_rows, n_targets_made;
 /* write target rows back to local memory. Only the page rows [pr0, pr1) that
  * were drawn since the last write-back are read from the GPU. */
 static void target_download_rows(target *t, u32 pr0, u32 pr1) {
-    if (!t->dirty || !t->hmax) { t->dirty = 0; return; }
+    if (!t->dirty || !t->hmax || t->bad) { t->dirty = 0; return; }
     u32 ph = page_h(t->psm), nrows = (t->hmax + ph - 1) / ph;
     if (pr1 > nrows) pr1 = nrows;
     int s16 = t->psm == PSMCT16 || t->psm == PSMCT16S;
@@ -639,7 +668,13 @@ static target *target_create(u32 fbp, u32 fbw, u32 psm, u32 rows) {
     t->w = (fbw ? fbw : 1) * 64; t->hmax = round_rows(psm, rows);
     u32 b0, b1; t_range(t, &b0, &b1);
     evict_overlapping(t, b0, b1);
+    if (t->w * S > (u32)max_tex) {   /* FBW over 32: no scale above this one fits */
+        int c = max_tex / (int)t->w; if (c < 1) c = 1;
+        if (!gpu_cap || c < gpu_cap) gpu_cap = c;
+        gpu_oom = 1;
+    }
     t->tex = new_tex(t->w * S, TH * S, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
+    t->bad = !t->tex;
     glGenFramebuffers(1, &t->fbo);
     glBindFramebuffer(GL_FRAMEBUFFER, t->fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t->tex, 0);
@@ -856,17 +891,18 @@ void gsgl_draw(const gs_draw_state *st, const gs_vertex *v, u32 n, int same) {
 static GLuint wrap_tex, wrap_fbo, old_tex, wprog; static int wrap_w, wrap_h, old_w, old_h;
 static GLint wu_dst, wu_src, wu_tex, wu_old, wu_wrap, wu_mask; static u64 n_wrap, n_bitmask;
 /* Present with an area filter: each window pixel averages the source texels it
- * covers (up to 4x4 bilinear taps = 8x8 texels), so a picture rendered at
- * scale 2-4 is properly supersampled instead of reduced by one bilinear tap.
- * When the picture is enlarged it is one bilinear tap, as before. */
-static GLuint pprog; static GLint pu_dst, pu_src, pu_tex;
+ * covers (up to 8x8 bilinear taps = 16x16 texels), so a picture rendered at
+ * scale 2-8 is properly supersampled instead of reduced by one bilinear tap.
+ * When the picture is enlarged it is one bilinear tap, as before. u_maxn caps the taps: 4 for a 1x source, as
+ * before 8x existed (the 1x picture in a small window stays the same), 8 above. */
+static GLuint pprog; static GLint pu_dst, pu_src, pu_tex, pu_maxn;
 static const char *pfs_src =
     "#version 330 core\n"
-    "uniform sampler2D u_tex; in vec2 v_uv; out vec4 o;\n"
+    "uniform sampler2D u_tex; uniform int u_maxn; in vec2 v_uv; out vec4 o;\n"
     "void main() {\n"
     "  vec2 ts = vec2(textureSize(u_tex, 0));\n"
     "  vec2 fp = max(abs(vec2(dFdx(v_uv.x), dFdy(v_uv.y))), abs(vec2(dFdy(v_uv.x), dFdx(v_uv.y)))) * ts;\n"
-    "  ivec2 n = ivec2(clamp(ceil(fp / 2.0), vec2(1.0), vec2(4.0)));\n"
+    "  ivec2 n = ivec2(clamp(ceil(fp / 2.0), vec2(1.0), vec2(float(u_maxn))));\n"
     "  vec2 st = fp / ts / vec2(n);\n"
     "  vec2 base = v_uv - 0.5 * fp / ts + 0.5 * st;\n"
     "  if (n == ivec2(1)) base = v_uv;\n"
@@ -1439,8 +1475,13 @@ static void apply_scale(int s) {
     gsgl_flush();
     for (int i = 0; i < NT; i++) if (tg[i].used) { target_download(&tg[i]); target_free(&tg[i]); }
     for (int i = 0; i < ZT_N; i++) if (zt[i].used) { glDeleteTextures(1, &zt[i].tex); memset(&zt[i], 0, sizeof zt[i]); }
+    /* the colour-wrap scratch is sized for the old scale: at 8x it alone can be 640 MB */
+    if (wrap_tex) { glDeleteTextures(1, &wrap_tex); wrap_tex = 0; wrap_w = wrap_h = 0; }
+    if (old_tex) { glDeleteTextures(1, &old_tex); old_tex = 0; old_w = old_h = 0; }
+    if (wrap_fbo) { glDeleteFramebuffers(1, &wrap_fbo); wrap_fbo = 0; }   /* it still holds the deleted textures */
+    if (fb_tex) { glDeleteTextures(1, &fb_tex); fb_tex = 0; fb_w = fb_h = 0; }
     LOG("gs: 3D resolution %dx -> %dx\n", S, s);
-    S = s;
+    S = s; ast(&S_pub, s);
 }
 
 /* the in-game menu over the picture (menu.c draws the bitmap) */
@@ -1481,18 +1522,53 @@ static void menu_overlay(int cw, int ch) {
     glDisable(GL_BLEND);
 }
 
+/* the picture's place in a cw x ch window: 4:3, 16:9 with widescreen, or all of it with "stretch" */
+static void view_size(int cw, int ch, int ws, int *vw, int *vh) {
+    int an = ws ? 16 : 4, ad = ws ? 9 : 3;   /* 4:3, or 16:9 with widescreen (as the cameras were made) */
+    *vw = cw; *vh = cw * ad / an;
+    if (*vh > ch) { *vh = ch; *vw = ch * an / ad; }
+    if (g_cfg.stretch) { *vw = cw; *vh = ch; }
+}
+
+/* Scale changes, after a frame is on screen (so it is not shown at PS2 detail while the targets come back):
+   - the GPU refused a texture (gpu_oom): one step lower, and that is the limit from now on;
+   - the menu's request (it stays set: gsgl_scale reads it), applied when it differs from S;
+   - "match window": the smallest scale whose picture (h GS rows) is at least as tall as the picture on screen,
+     so the present only reduces. A new value must hold for 30 presents in a row first: a scale change gives every
+     target back to GS memory (apply_scale), so a window being dragged to a new size must not do that each frame.
+   h = GS rows presented, vh = their height on screen; 0 when nothing reached the screen (no count). */
+static void scale_step(u32 h, int vh) {
+    static int cand, held;
+    if (gpu_oom) {
+        gpu_oom = 0; cand = held = 0;
+        int to = S - 1;
+        if (gpu_cap && gpu_cap < to) to = gpu_cap;
+        if (to >= 1 && to < S) { ast(&max_S, to); LOG("gs: 3D resolution limited to %dx (GPU)\n", to); apply_scale(to); }
+        return;
+    }
+    int r = ald(&scale_req), m = ald(&max_S);
+    if (r == SCALE_MATCH) ast(&match_on, 1);
+    else if (r > 0) { ast(&match_on, 0); if (r > m) r = m; if (r != S) apply_scale(r); }
+    if (!ald(&match_on) || !shown || h < 64 || vh <= 0) { cand = held = 0; return; }
+    int want = (int)(((u32)vh + h - 1) / h);
+    if (want < 1) want = 1;
+    if (want > m) want = m;
+    if (want == S) { cand = held = 0; return; }
+    if (want != cand) { cand = want; held = 0; }
+    if (++held >= 30) { cand = held = 0; apply_scale(want); }
+}
+
 static void present_rect_(u32 fbp, u32 fbw, u32 psm, u32 dbx, u32 dby, u32 w, u32 h) {
-    if (scale_req && scale_req != S) apply_scale(scale_req);
     gsgl_flush();
     async_issue_all();   /* this frame's texture-read rows: read back without waiting, used next frame */
     shot_frame++;
     int shot = shot_dir && shot_frame % shot_every == 0 && g_frame >= shot_from && g_frame <= shot_to;
-    GLuint src = 0; float u0 = 0, v0 = 0, u1 = 0, v1 = 0;
+    GLuint src = 0; int src_scaled = 0, shown_vh = 0; float u0 = 0, v0 = 0, u1 = 0, v1 = 0;
     if (fbw && w && h && w <= 2048 && h <= 2048) {
         u32 yoff = 0;
         target *t = is_color_psm(psm) ? find_target(fbp, fbw, psm, &yoff) : 0;
         if (t) {
-            src = t->tex;
+            src = t->tex; src_scaled = S > 1;
             u0 = (float)dbx / t->w; u1 = (float)(dbx + w) / t->w;
             v0 = (float)(dby + yoff) / TH; v1 = (float)(dby + yoff + h) / TH;
             if (shot) {
@@ -1522,7 +1598,7 @@ static void present_rect_(u32 fbp, u32 fbw, u32 psm, u32 dbx, u32 dby, u32 w, u3
             src = stage_tex; u1 = (float)w / stage_w; v1 = (float)h / stage_h;
         }
     }
-    if (!shown) return;
+    if (!shown) { scale_step(0, 0); return; }
     RECT cr; GetClientRect(wnd, &cr);
     int cw = cr.right, ch = cr.bottom;
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -1532,11 +1608,8 @@ static void present_rect_(u32 fbp, u32 fbw, u32 psm, u32 dbx, u32 dby, u32 w, u3
     glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
     if (src) {
         extern int ws_active(void);
-        int ws = ws_active();                     /* once: the EE thread may change it meanwhile */
-        int an = ws ? 16 : 4, ad = ws ? 9 : 3;   /* 4:3, or 16:9 with widescreen (as the cameras were made) */
-        int vw = cw, vh = cw * ad / an;
-        if (vh > ch) { vh = ch; vw = ch * an / ad; }
-        if (g_cfg.stretch) { vw = cw; vh = ch; }
+        int vw, vh; view_size(cw, ch, ws_active(), &vw, &vh);   /* ws_active once: the EE thread may change it */
+        shown_vh = vh;
         glViewport((cw - vw) / 2, (ch - vh) / 2, vw, vh);
         glUseProgram(cprog);
         glActiveTexture(GL_TEXTURE0);
@@ -1544,10 +1617,11 @@ static void present_rect_(u32 fbp, u32 fbw, u32 psm, u32 dbx, u32 dby, u32 w, u3
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, g_cfg.smooth ? GL_LINEAR : GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, g_cfg.smooth ? GL_LINEAR : GL_NEAREST);
         static int bil = -1; if (bil < 0) bil = getenv("GS_PRESENT_BILINEAR") != 0;   /* old filter, for comparison */
-        if (g_cfg.smooth && pprog && !bil) {          /* area filter (supersampling at scale 2-4) */
+        if (g_cfg.smooth && pprog && !bil) {          /* area filter (supersampling at scale 2-8) */
             glUseProgram(pprog);
             glUniform4f(pu_dst, -1, 1, 1, -1);
             glUniform4f(pu_src, u0, v0, u1, v1);
+            glUniform1i(pu_maxn, src_scaled ? 8 : 4);
         } else {
             glUniform4f(cu_dst, -1, 1, 1, -1);       /* GS row 0 at the top */
             glUniform4f(cu_src, u0, v0, u1, v1);
@@ -1572,7 +1646,7 @@ static void present_rect_(u32 fbp, u32 fbw, u32 psm, u32 dbx, u32 dby, u32 w, u3
     if (frames_since_check++ % 120 == 0 || vsync_recheck) { vsync_recheck = 0; choose_vsync(); }
     LARGE_INTEGER t0, t1, fq; QueryPerformanceCounter(&t0);
     if (ftimes) ftimes_before_swap((u64)t0.QuadPart);
-    SwapBuffers(dc);
+    int swapped = SwapBuffers(dc) != 0;
     QueryPerformanceCounter(&t1); QueryPerformanceFrequency(&fq);
     if (ftimes) ftimes_after_swap((u64)t0.QuadPart, (u64)t1.QuadPart);
     swap_wait_ms = (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / fq.QuadPart;
@@ -1594,6 +1668,7 @@ static void present_rect_(u32 fbp, u32 fbw, u32 psm, u32 dbx, u32 dby, u32 w, u3
         if (!menu) have = 1;
         last = t1;
     }
+    scale_step(src && swapped ? h : 0, shown_vh);
 }
 
 /* Frame pacing by the display. With vsync off the game paced itself to the
@@ -1649,7 +1724,8 @@ void gsgl_stats(void) {
 
 /* ---- start-up ------------------------------------------------------------------- */
 int gsgl_init(int show_window, int scale) {
-    S = scale < 1 ? 1 : scale > 4 ? 4 : scale;
+    ast(&match_on, scale == SCALE_MATCH);     /* the first presents pick S; 2 until then */
+    S = scale == SCALE_MATCH ? 2 : scale < 1 ? 1 : scale > 8 ? 8 : scale;
     shown = show_window;
     shot_dir = getenv("GS_SHOT");
     if (getenv("GS_SHOT_EVERY")) shot_every = atoi(getenv("GS_SHOT_EVERY"));
@@ -1696,8 +1772,32 @@ int gsgl_init(int show_window, int scale) {
 #define X(r, n, a) n = (r (APIENTRY *) a)(void *)wglGetProcAddress(#n); if (!n) { LOG("gs: missing %s\n", #n); return 0; }
     GLF(X)
 #undef X
-    LOG("gs: OpenGL %s (%s), scale %dx, window on %s%s\n", (const char *)glGetString(GL_VERSION), (const char *)glGetString(GL_RENDERER),
-        S, mon_found ? mon_name : "the default monitor", mon_found == 2 ? " (Dell 3440x1440)" : "");
+    {   /* the widest target is 2048 GS pixels (FBW 32) and TH rows: both times S must fit a texture */
+        GLint mt = 0; glGetIntegerv(GL_MAX_TEXTURE_SIZE, &mt);
+        if (mt >= 2048) max_tex = mt;
+        if (getenv("GS_OOM_TEST")) oom_test = atoi(getenv("GS_OOM_TEST"));
+        int m = max_tex / 2048; if (m > 8) m = 8; if (m < 1) m = 1;
+        /* GPU memory: free video memory (AMD GL_ATI_meminfo, NVIDIA GL_NVX_gpu_memory_info; an unknown enum is
+           only a GL_INVALID_ENUM). The route used 1.3 GB at 8x: the need is taken as 100 MB + 25 MB x scale^2,
+           and the scale is capped so that fits in 70% of what is free. Refusals that still happen are handled by
+           gpu_oom (scale_step), which can show wrong pixels for a frame or two before the scale drops. */
+        {
+            GLint kb[4] = { 0 }; while (glGetError() != GL_NO_ERROR) {}
+            glGetIntegerv(0x87FC, kb);                                /* TEXTURE_FREE_MEMORY_ATI, KB */
+            if (glGetError() != GL_NO_ERROR) { kb[0] = 0; glGetIntegerv(0x9049, kb); if (glGetError() != GL_NO_ERROR) kb[0] = 0; }   /* NVX current available */
+            if (kb[0] > 0) {
+                int mb = kb[0] / 1024, fit = m;
+                while (fit > 1 && 100 + 25 * fit * fit > mb * 7 / 10) fit--;
+                LOG("gs: %d MB of GPU memory free: scales up to %dx fit\n", mb, fit);
+                if (fit < m) m = fit;
+            }
+        }
+        ast(&max_S, m);
+        if (S > m) { LOG("gs: 3D resolution %dx is over this GPU's limit: %dx\n", S, m); S = m; }
+        ast(&S_pub, S);
+    }
+    LOG("gs: OpenGL %s (%s), scale %dx%s (up to %dx), window on %s%s\n", (const char *)glGetString(GL_VERSION),
+        (const char *)glGetString(GL_RENDERER), S, ald(&match_on) ? " for now, then match window" : "", ald(&max_S), mon_found ? mon_name : "the default monitor", mon_found == 2 ? " (Dell 3440x1440)" : "");
 
     prog = link(vs_src, fs_src);
     cprog = link(cvs_src, cfs_src);
@@ -1716,7 +1816,7 @@ int gsgl_init(int show_window, int scale) {
     glUseProgram(cprog); glUniform1i(cu_tex, 0);
     if ((pprog = link(cvs_src, pfs_src))) {
         pu_dst = glGetUniformLocation(pprog, "u_dst"); pu_src = glGetUniformLocation(pprog, "u_src");
-        pu_tex = glGetUniformLocation(pprog, "u_tex");
+        pu_tex = glGetUniformLocation(pprog, "u_tex"); pu_maxn = glGetUniformLocation(pprog, "u_maxn");
         glUseProgram(pprog); glUniform1i(pu_tex, 0);
     } else LOG("gs: area-filter present shader failed; presenting with one bilinear tap\n");
     if ((wprog = link(cvs_src, wfs_src))) {

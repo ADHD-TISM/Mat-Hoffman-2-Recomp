@@ -17,7 +17,7 @@ and a search of `runtime/` and `launcher/`. "Not found" means a search did not f
 | 1 | Settings menu | Partial | Overlay menu (`menu.c`, Esc or Back+Start, pauses the game): widescreen, picture shape, filter, fullscreen, vsync, 3D resolution, volume, gamepad, vibration, player 2 pad, Exit; changes saved to `mh2.ini` when one was read at start-up. RecompLauncher's settings page rebinds keys; the old launcher has Reset to defaults | In the overlay: remap page, Undo / Reset to defaults, performance page, rebindable menu key |
 | 2 | Graphics API | Partial | OpenGL 3.3 renderer (`gs_gl.c`), on a graphics thread by default (`gs_thread = 0` runs it on the emulation thread); batched draws; texture cache on GS texture state and source bytes | Vulkan back end (WRC has one); NVIDIA and Intel checks (built on AMD) |
 | 3 | Display and window | Partial | Windowed, borderless fullscreen (F11, Alt+Enter), `window_size`, `frame_limit`; vsync pacing near 60/120/180/240 Hz, timer pacing at other rates; opens on a secondary or 3440x1440 monitor (`GS_PRIMARY_MONITOR` for the primary) | Exclusive fullscreen, monitor picker by name, frame cap in 1 fps steps; VRR and HDR not checked |
-| 4 | Resolution scaling | Partial | Internal resolution 1x to 4x (`scale`; menu, `mh2.ini`, `--scale`, launcher picker), changed live; nearest or smooth (area filter when reducing, bilinear when enlarging) output | 8x and "match output"; bilinear, sharp-bilinear and FSR 1 output filters; 2D layers (HUD, text, FMV) scaled apart from 3D; seam, sprite-gap and crack fixes; 4x at 3440x1440 at 60 fps not measured |
+| 4 | Resolution scaling | Partial | Internal resolution 1x to 8x and "match window" (`scale = 1..8 / match`; menu, `mh2.ini`, `--scale`, both launchers), changed live; the GPU's texture limit caps it, and a refused texture lowers it one step; nearest or smooth (area filter when reducing, bilinear when enlarging) output | Bilinear, sharp-bilinear and FSR 1 output filters; 2D layers (HUD, text, FMV) scaled apart from 3D; seam, sprite-gap and crack fixes; 4x at 3440x1440 at 60 fps not measured |
 | 5 | Widescreen | None | A 16:9 picture option (stretches the 4:3 picture) | No 3D hook: the option gives no wider view (NOTES.md). Hor+ projection hook, culling, HUD anchoring, then 21:9 and 32:9 |
 | 9 | Save files | Done | Memory card as files; temp file and rename at Close; undo of deleted files; 3 card backups (`memcard\backup1..3`); one running copy per folder; `tools/test_mc.c` (47 checks, kills during a save) | Saves under the user profile (they sit in the game folder); the two files of a save are safe one by one, not as a pair; card image import / export |
 | 10 | Controllers | Partial | Keyboard (keys rebound in `mh2.ini` or RecompLauncher), XInput pads with fixed stick dead zones, retry of empty slots, player 2, rumble | SDL pads (PlayStation, Switch; BMX 2 has SDL3); remap in the menu; dead zone setting; unplug-to-pause check |
@@ -45,7 +45,8 @@ and a search of `runtime/` and `launcher/`. "Not found" means a search did not f
 In this order. Section 4 first: the user named graphics upscaling a main item (2026-12-12).
 
 1. Resolution scaling (4):
-   1. Internal resolution up to 8x, plus "match output".
+   1. Done 2026-12-12: internal resolution up to 8x, plus "match window" (picks the smallest scale whose picture
+      is at least as tall as the picture on screen: 4x at 3440x1440). 8x used 1.3 GB of GPU memory on the route.
    2. Output filters: bilinear, sharp-bilinear, FSR 1.
    3. 2D layers (HUD, text, FMV) scaled apart from 3D.
    4. Upscale artifacts: seams, sprite gaps, cracks.

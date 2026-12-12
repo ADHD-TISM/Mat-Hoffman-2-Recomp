@@ -3,13 +3,15 @@
  * built-in defaults, so development runs from ../disc behave as before. */
 #pragma once
 
+#define SCALE_MATCH (-1)    /* scale = match: the 3D resolution follows the window height (gs_gl.c match_scale) */
+
 enum { CFG_UP, CFG_DOWN, CFG_LEFT, CFG_RIGHT, CFG_START, CFG_SELECT, CFG_CROSS, CFG_CIRCLE,
        CFG_SQUARE, CFG_TRIANGLE, CFG_L1, CFG_R1, CFG_L2, CFG_R2, CFG_L3, CFG_R3,
        CFG_LS_UP, CFG_LS_DOWN, CFG_LS_LEFT, CFG_LS_RIGHT,
        CFG_RS_UP, CFG_RS_DOWN, CFG_RS_LEFT, CFG_RS_RIGHT, CFG_NKEYS };
 
 typedef struct {
-    int scale;              /* internal resolution 1..4 (0 = leave the command line's) */
+    int scale;              /* internal resolution 1..8, SCALE_MATCH (0 = leave the command line's) */
     int window_w, window_h; /* client size; 0 = default */
     int fullscreen;         /* borderless on the chosen monitor */
     int skip_intro;         /* 1 = press Start for the player during the boot movies */

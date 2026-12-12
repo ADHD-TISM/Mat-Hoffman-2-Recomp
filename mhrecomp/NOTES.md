@@ -580,3 +580,19 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
 - Paths with any letters work: runtime/mh2.rc embeds utf8.manifest, which makes
   the game's code page UTF-8 (Windows 10 1903 and later), as in WRC. Only
   ps2launcher.py and build.sh link it; mh2launcher.py's builds do not.
+
+## 3D resolution up to 8x, match window (2026-12-12)
+- `scale` = 1..8 or `match` (menu, mh2.ini, `--scale`, both launchers). Match window picks the smallest scale
+  whose picture is at least as tall as the picture on screen (4x at 3440x1440, 3x in the 1280x960 window); a new
+  value must hold 30 presents. Scale changes run after SwapBuffers (gs_gl.c scale_step).
+- Limits, set once at start-up: GL_MAX_TEXTURE_SIZE / 2048 (the widest target, FBW 32), and free GPU memory
+  (GL_ATI_meminfo or GL_NVX_gpu_memory_info; need taken as 100 MB + 25 MB x scale^2 under 70% of free). The route
+  used 1.3 GB at 8x on the RX 7900 XTX. A texture the GPU still refuses lowers the scale one step for the rest of
+  the run (GS_OOM_TEST=<n> fakes the n-th refusal; tested 8x -> 7x); a frame or two can show wrong pixels first.
+  Known: a cap from low free memory at start-up, or from a target wider than FBW 32, lasts until a restart.
+- The area filter takes up to 8x8 taps for a scaled source, 4x4 for a 1x one (as before).
+- 1x check: the reference route (Oklahoma City session, 9000 frames, 35 shots) gives identical shots with the old
+  and new build only with `gs_thread = 0`; with the graphics thread on, two builds drift apart in emulated timing
+  after about frame 5000 (the rider's path changes), the same build repeats.
+- Not measured: 4x at 3440x1440 holding 60 fps. Fullscreen runs on 2026-12-12 had 1300 to 2200 slow frames for
+  the old build at 2x and 4x as well, with other recomps' tests using about 5 cores; repeat on a quiet machine.
