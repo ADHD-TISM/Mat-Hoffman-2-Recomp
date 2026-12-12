@@ -192,7 +192,7 @@ int cdvd_rpc(u32 sid, u32 fn, u8 *buf, u32 send_size, u32 recv_size) {
                    last boot movie. */
                 static const char *const boot[] = { "\\TRACKS\\UI\\ACTIVIS.PSS", "\\TRACKS\\UI\\RAINBOW.PSS", "\\TRACKS\\UI\\INTRO.PSS" };
                 static u32 boot_lsn[3]; static int have;
-                if (!have) { have = 1; for (int k = 0; k < 3; k++) { u32 sz; if (!cdvd_find(boot[k], &boot_lsn[k], &sz)) boot_lsn[k] = ~0u; } }
+                if (!have) { have = 1; for (int k = 0; k < 3; k++) { u32 sz; if (!cdvd_find(boot[k], &boot_lsn[k], &sz)) { boot_lsn[k] = ~0u; LOG("cdvd: boot movie %s not on the disc: skip_intro cannot see it\n", boot[k]); } } }
                 void pad_movie_opened(const char *nm);
                 g_boot_stream = 0;
                 for (int k = 0; k < 3; k++) if (boot_lsn[k] == a0) { pad_movie_opened(boot[k]); g_boot_stream = 1; }

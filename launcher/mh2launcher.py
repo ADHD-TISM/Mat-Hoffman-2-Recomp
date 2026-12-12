@@ -908,8 +908,9 @@ SETTINGS = [
      "1 = the gamepad vibrates when the game asks for it (also needs Vibration: On in the game's Options > Controller)"),
     ("pad2", "Gameplay", "Player 2 pad", "choice", ["gamepad2", "gamepad1", "off"], "gamepad2",
      "Player 2 (Multiplayer): gamepad2 = second gamepad, gamepad1 = first gamepad (player 1 uses the keyboard), off. Needs gamepads on"),
-    ("skip_intro", "Gameplay", "Skip intro movies", "bool", B01, "0",
-     "1 = skip the start-up movies (Activision O2, Rainbow Studios, the intro; each still shows briefly); road trip and rider movies still play"),
+    ("skip_intro", "Gameplay", "Skip intro movies", "choice", ["after_first", "always", "never"], "after_first",
+     "after_first = play the start-up movies (Activision O2, Rainbow Studios, the intro) on the first start only; always (1) = skip "
+     "them (each still shows briefly); never (0) = play them every time. Road trip and rider movies always play"),
     ("scale", "Video", "Internal resolution", "choice", ["1", "2", "3", "4", "5", "6", "7", "8", "match"], "2",
      "Internal 3D resolution: 1 = original PS2, 2-8 = sharper, with smoother edges (supersampled with the smooth filter; more GPU work; the GPU may limit it), match = follow the window height"),
     ("window_size", "Video", "Window size", "combo", ["auto", "640x480", "960x720", "1280x960", "1600x1200",
@@ -950,7 +951,7 @@ SETTING_TABS = ["Gameplay", "Video", "Input", "Audio", "Debug", "All settings"]
 def default_ini_text():
     out = ["# Mat Hoffman's Pro BMX 2 recomp settings (mh2.ini). Delete this file to get the defaults back.",
            "# The launcher's Settings tab edits it; updates never replace it.", "",
-           "# Settings file format (the game updates older files itself; do not change)", "config_version = 1"]
+           "# Settings file format (the game updates older files itself; do not change)", "config_version = 2"]
     for key, _tab, _lab, kind, _ch, dflt, comment in SETTINGS:
         if comment:
             out.append("# " + comment)
@@ -983,6 +984,8 @@ def read_ini(path):
 def valid_setting(key, val):
     s = SCHEMA.get(key)
     if not s:
+        return True
+    if key == "skip_intro" and val in ("0", "1"):    # older files: 0 = never, 1 = always
         return True
     if s[3] in ("choice", "bool"):
         return val.lower() in [c.lower() for c in s[4]]
@@ -1426,7 +1429,9 @@ def gui(root_dir, notice=None):
     fill_all()
 
     def save_settings():
-        vals = {k: v.get().strip() for k, v in svars.items() if v.get().strip() != ""}
+        # config_version and intro_seen belong to the game (it migrates the file and records the movies): never
+        # write back a value read before the game last ran
+        vals = {k: v.get().strip() for k, v in svars.items() if v.get().strip() != "" and k not in ("config_version", "intro_seen")}
         for k, v in vals.items():
             if not valid_setting(k, v):
                 messagebox.showerror("Settings", "%s: \"%s\" is not a valid value." % (k, v))

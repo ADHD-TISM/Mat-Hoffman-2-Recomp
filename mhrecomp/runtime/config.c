@@ -11,7 +11,7 @@ const char *const cfg_filter_name[FILTER_N] = { "nearest", "smooth", "bilinear",
 
 bmx2_cfg g_cfg = {
     .scale = 0, .window_w = 0, .window_h = 0, .fullscreen = 0, .stretch = 0, .filter = FILTER_SMOOTH,
-    .frame_limit = 1, .vsync = 1, .gamepad = 1, .pad2 = 1, .rumble = 1,
+    .frame_limit = 1, .vsync = 1, .skip_intro = SKIP_AFTER_FIRST, .gamepad = 1, .pad2 = 1, .rumble = 1,
     .keys = {
         [CFG_UP] = { VK_UP }, [CFG_DOWN] = { VK_DOWN }, [CFG_LEFT] = { VK_LEFT }, [CFG_RIGHT] = { VK_RIGHT },
         [CFG_START] = { VK_RETURN }, [CFG_SELECT] = { VK_BACK, VK_RSHIFT },
@@ -80,8 +80,9 @@ static void set_bool(int *dst, const char *k, const char *v, int line) {
 
 /* mh2.ini's format version: config_version = N. A file without it is version 0 (v0.1.2 and before). Each
    migration step takes a file one version forward and keeps its settings (config_migrate). */
-#define CFG_VERSION 1
+#define CFG_VERSION 2
 static int file_version;
+static int skip_was_zero;   /* the file said skip_intro = 0 (to_v2) */
 
 static void set(const char *k, char *v, int line) {
     int ok, n = as_int(v, &ok);
@@ -124,7 +125,13 @@ static void set(const char *k, char *v, int line) {
     else if (!_stricmp(k, "gs_thread")) set_bool(&g_gs_thread_cfg, k, v, line);
     else if (!_stricmp(k, "gamepad")) set_bool(&g_cfg.gamepad, k, v, line);
     else if (!_stricmp(k, "widescreen")) set_bool(&g_cfg.widescreen, k, v, line);
-    else if (!_stricmp(k, "skip_intro")) set_bool(&g_cfg.skip_intro, k, v, line);
+    else if (!_stricmp(k, "skip_intro")) {
+        if (!_stricmp(v, "after_first")) { g_cfg.skip_intro = SKIP_AFTER_FIRST; skip_was_zero = 0; }
+        else if (!_stricmp(v, "always")) { g_cfg.skip_intro = SKIP_ALWAYS; skip_was_zero = 0; }
+        else if (!_stricmp(v, "never")) { g_cfg.skip_intro = SKIP_NEVER; skip_was_zero = 0; }
+        else { int b = -1; set_bool(&b, k, v, line); if (b >= 0) { g_cfg.skip_intro = b ? SKIP_ALWAYS : SKIP_NEVER; skip_was_zero = !b; } }
+    }
+    else if (!_stricmp(k, "intro_seen")) set_bool(&g_cfg.intro_seen, k, v, line);
     else if (!_stricmp(k, "rumble")) set_bool(&g_cfg.rumble, k, v, line);
     else if (!_stricmp(k, "pad2")) {   /* off, gamepad2 (the second pad), gamepad1 (the first pad) */
         if (!_stricmp(v, "off") || !_stricmp(v, "0")) g_cfg.pad2 = 0;
@@ -165,7 +172,14 @@ static int to_v1(void) {   /* v0 (v0.1.2 and before) -> v1: same keys; only the 
     const char *k[] = { "config_version" }, *v[] = { "1" };
     return config_save(k, v, 1);
 }
-static int (*const step[CFG_VERSION])(void) = { to_v1 };
+static int to_v2(void) {   /* v1 -> v2: skip_intro gains after_first, the new default; the old default 0 becomes it */
+    const char *k[] = { "config_version", "skip_intro" }, *v[] = { "2", "after_first" };
+    int n = skip_was_zero ? 2 : 1;
+    if (!config_save(k, v, n)) return 0;
+    if (skip_was_zero) g_cfg.skip_intro = SKIP_AFTER_FIRST;
+    return 1;
+}
+static int (*const step[CFG_VERSION])(void) = { to_v1, to_v2 };
 
 /* after the file is read: an older version is copied to <file>.v<N>.bak (once), then migrated step by step.
    A newer version (from a newer build) is read as it is and left alone. */

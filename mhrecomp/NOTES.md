@@ -622,3 +622,15 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
 - Tested: the v0.1.2 RecompLauncher default file and the old launcher's 54-key file migrate (only the version
   line added, backup identical); a second start writes nothing; out-of-range and bad values; a version-5 file
   stays untouched. Not tested: a read-only folder (the code logs and skips the migration).
+
+## Intro movies after the first start (2026-12-12)
+- `skip_intro` = after_first (default) | always | never; 0 and 1 still read as never and always. Menu: Game >
+  Intro movies. When the last boot movie's stream (INTRO.PSS) stops, played out or skipped with Start, pad.c
+  writes `intro_seen = 1` into mh2.ini; after_first then skips the boot movies. Deleting mh2.ini plays them again.
+  The intro is a film of over 4 minutes: quitting during it leaves intro_seen unset.
+- mh2.ini version 2: to_v2 turns `skip_intro = 0` (the old default, also an explicit choice: they cannot be told
+  apart) into after_first; 1 stays always. Movies from the game's menus never reach the skip logic (cdvd.c
+  reports only the 3 boot movie sectors).
+- The reference route plays the intros: its mh2.ini needs `config_version = 2` and `skip_intro = never`.
+- Tested: first start plays all three, Start in the intro writes intro_seen; the second start shows the title at
+  frame 900 instead of 2500+; v1 files with 0 and 1 migrate; menu saves always / never / after_first.

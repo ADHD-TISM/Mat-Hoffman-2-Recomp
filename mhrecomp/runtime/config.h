@@ -8,6 +8,9 @@
 /* filter = nearest | smooth | bilinear | sharp | fsr (cfg_filter_name). smooth averages the texels each window
    pixel covers (area filter); sharp (sharp-bilinear) and fsr (AMD FSR 1: EASU + RCAS) only enlarge, so when the
    picture is reduced (3D resolution above the window) they use the smooth filter. */
+/* skip_intro = never | always | after_first (the default; 0 and 1 also read as never and always) */
+enum { SKIP_NEVER, SKIP_ALWAYS, SKIP_AFTER_FIRST };
+
 enum { FILTER_NEAREST, FILTER_SMOOTH, FILTER_BILINEAR, FILTER_SHARP, FILTER_FSR, FILTER_N };
 extern const char *const cfg_filter_name[FILTER_N];
 
@@ -20,7 +23,8 @@ typedef struct {
     int scale;              /* internal resolution 1..8, SCALE_MATCH (0 = leave the command line's) */
     int window_w, window_h; /* client size; 0 = default */
     int fullscreen;         /* borderless on the chosen monitor */
-    int skip_intro;         /* 1 = press Start for the player during the boot movies */
+    int skip_intro;         /* SKIP_*: press Start for the player during the boot movies (pad.c intro_press) */
+    int intro_seen;         /* 1 = the boot movies have played once (mh2.ini intro_seen, written by pad.c) */
     int widescreen;         /* 1 = 16:9: wider 3D view (camera hook in main.c) and a 16:9 picture */
     int stretch;            /* 1 = fill the window instead of 4:3 */
     int filter;             /* FILTER_*: how the picture reaches the window (gs_gl.c present_rect_) */

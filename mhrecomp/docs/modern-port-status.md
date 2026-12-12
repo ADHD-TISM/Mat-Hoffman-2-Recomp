@@ -34,7 +34,7 @@ and a search of `runtime/` and `launcher/`. "Not found" means a search did not f
 |---|---------|--------|------|---------|
 | 6 | Anti-aliasing | Partial | Supersampling through 3D resolution (area filter over the whole picture) | AA on the 3D layer only; FXAA, SMAA, MSAA |
 | 12 | Audio | Partial | WinMM output thread at 48 kHz stereo, underrun and drift counts; master volume | Music and effects volumes, device picker, latency setting |
-| 13 | Quality-of-life | Partial | `skip_intro` on or off, Exit in the menu | `skip_intro = after_first` (P0 in the checklist); screenshot key; fast-forward key |
+| 13 | Quality-of-life | Partial | `skip_intro = after_first` (default) / always / never, in the menu and both launchers; `intro_seen` in `mh2.ini` after the boot movies, so deleting the file plays them again; Exit in the menu | Screenshot key; fast-forward key |
 | 19 | Packaging and updates | Done | RecompLauncher releases (embedded Python runner, v0.1.2), release zip, UTF-8 manifest, release notes | A version string in the log, the window title and an About page |
 | 20 | Linux and Steam Deck | None | — | A Linux build |
 | 29 | Platform integration | None | — | Achievements |
@@ -56,8 +56,8 @@ In this order. Section 4 first: the user named graphics upscaling a main item (2
    5. Research done 2026-12-12 (`docs/upscale-2d-and-motion.md`): motion vectors are possible only inside the VU stage;
       2-4 weeks for the static world plus camera. Not built; first two measurements listed there.
    6. Acceptance: 4x at 3440x1440 holds 60 fps; no seams on UI or fonts at 1x, 2x, 4x and 8x.
-2. The other open P0 items, smallest first: config versioning (17, done 2026-12-12), third-party licence list (18),
-   `skip_intro = after_first` (13), logging (15), menu Undo / Reset (1), widescreen (5, large).
+2. The other open P0 items, smallest first: config versioning (17, done 2026-12-12), third-party licence list (18, done 2026-12-12; About page open),
+   `skip_intro = after_first` (13, done 2026-12-12), logging (15), menu Undo / Reset (1), widescreen (5, large).
 3. Before the next tag: bump the launcher version (MIPS speed-up changes; `LAUNCHER_VERSION` in
    `launcher/mh2launcher.py` is 4, `launcher_version` in `launcher/game.json` is 1).
 

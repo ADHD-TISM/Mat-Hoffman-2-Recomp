@@ -220,11 +220,26 @@ void pad_movie_opened(const char *nm) {
         intro_movie = 1; intro_last = !_strnicmp(b, "INTRO.PSS", 9); intro_opened = g_frame;
     } else intro_movie = 0;
 }
+/* skip_intro = after_first: the first start plays them; when the last one ends, intro_seen = 1 goes into
+   mh2.ini (deleting the file plays them again) */
+static int intro_skip(void) {
+    return g_cfg.skip_intro == SKIP_ALWAYS || (g_cfg.skip_intro == SKIP_AFTER_FIRST && g_cfg.intro_seen);
+}
 static int intro_press(void) {
     extern int g_boot_stream;
     if (intro_movie != 1) return 0;
-    if (g_boot_stream) return g_cfg.skip_intro && g_frame - intro_opened > 3 && (g_frame & 4);
-    if (intro_last) intro_movie = 0;             /* the intro's stream stopped: the boot movies are over */
+    if (g_boot_stream) return intro_skip() && g_frame - intro_opened > 3 && (g_frame & 4);
+    if (intro_last) {                            /* the intro's stream stopped: the boot movies are over */
+        intro_movie = 0;
+        if (!g_cfg.intro_seen) {
+            int config_save(const char *const *keys, const char *const *vals, int n);
+            const char *k[] = { "intro_seen" }, *v[] = { "1" };
+            extern int g_pace_restart;
+            g_cfg.intro_seen = 1;
+            if (config_save(k, v, 1)) LOG("pad: boot movies seen (intro_seen = 1 in mh2.ini)\n");
+            g_pace_restart = 1;                  /* the file write is not a slow frame */
+        }
+    }
     return 0;
 }
 

@@ -308,23 +308,29 @@
       "id": "intro",
       "label": "Intro movies",
       "group": "Game",
-      "help": "Skips the start-up movies; each still shows briefly. Road trip and rider movies still play.",
+      "help": "The start-up movies. \"First start only\" plays them once, then skips them (each still shows briefly). Road trip and rider movies always play.",
       "choices": [
         {
-          "label": "Play it",
+          "label": "First start only",
           "set": {
-            "skip_intro": "0"
+            "skip_intro": "after_first"
           }
         },
         {
-          "label": "Skip it",
+          "label": "Always skip",
           "set": {
-            "skip_intro": "1"
+            "skip_intro": "always"
+          }
+        },
+        {
+          "label": "Always play",
+          "set": {
+            "skip_intro": "never"
           }
         }
       ],
       "defaults": {
-        "skip_intro": "0"
+        "skip_intro": "after_first"
       }
     },
     {

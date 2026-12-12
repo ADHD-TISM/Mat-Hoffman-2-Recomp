@@ -39,16 +39,16 @@ static volatile int open_request;
 
 /* ---- items ---------------------------------------------------------------------- */
 enum { IT_RESUME, IT_HDR_DISPLAY, IT_WIDE, IT_ASPECT, IT_FILTER, IT_FULL, IT_VSYNC, IT_SCALE,
-       IT_HDR_SOUND, IT_VOLUME, IT_HDR_CONTROLS, IT_PAD, IT_RUMBLE, IT_PAD2, IT_EXIT, IT_N };
+       IT_HDR_SOUND, IT_VOLUME, IT_HDR_CONTROLS, IT_PAD, IT_RUMBLE, IT_PAD2, IT_HDR_GAME, IT_INTRO, IT_EXIT, IT_N };
 static const char *const label[IT_N] = {
     "Resume", "Display", "Widescreen", "Picture shape", "Filter", "Fullscreen", "Vsync", "3D resolution",
-    "Sound", "Volume", "Controls", "Gamepad", "Vibration", "Player 2 pad", "Exit game",
+    "Sound", "Volume", "Controls", "Gamepad", "Vibration", "Player 2 pad", "Game", "Intro movies", "Exit game",
 };
-static int is_header(int i) { return i == IT_HDR_DISPLAY || i == IT_HDR_SOUND || i == IT_HDR_CONTROLS; }
+static int is_header(int i) { return i == IT_HDR_DISPLAY || i == IT_HDR_SOUND || i == IT_HDR_CONTROLS || i == IT_HDR_GAME; }
 static const char *const ini_key[IT_N] = {
     [IT_WIDE] = "widescreen", [IT_ASPECT] = "aspect", [IT_FILTER] = "filter", [IT_FULL] = "fullscreen",
     [IT_VSYNC] = "vsync", [IT_SCALE] = "scale", [IT_VOLUME] = "volume", [IT_PAD] = "gamepad",
-    [IT_RUMBLE] = "rumble", [IT_PAD2] = "pad2",
+    [IT_RUMBLE] = "rumble", [IT_PAD2] = "pad2", [IT_INTRO] = "skip_intro",
 };
 
 static int sel = IT_RESUME, exit_armed, dirty[IT_N];
@@ -71,6 +71,8 @@ static void value_text(int i, char *out, size_t n) {
     case IT_PAD: snprintf(out, n, "%s", g_cfg.gamepad ? "On" : "Off"); break;
     case IT_RUMBLE: snprintf(out, n, "%s", g_cfg.rumble ? "On" : "Off"); break;
     case IT_PAD2: snprintf(out, n, "%s", g_cfg.pad2 == 0 ? "Off" : g_cfg.pad2 == 2 ? "First gamepad" : "Second gamepad"); break;
+    case IT_INTRO: snprintf(out, n, "%s", g_cfg.skip_intro == SKIP_ALWAYS ? "Always skip" :
+                            g_cfg.skip_intro == SKIP_NEVER ? "Always play" : "Skip after first start"); break;
     case IT_EXIT: snprintf(out, n, "%s", exit_armed ? "Press again to exit" : ""); break;
     }
 }
@@ -84,6 +86,7 @@ static void ini_value(int i, char *out, size_t n) {
     case IT_SCALE: if (gsgl_scale_match()) snprintf(out, n, "match"); else snprintf(out, n, "%d", gsgl_scale()); break;
     case IT_VOLUME: snprintf(out, n, "%d", g_spu_volume); break;
     case IT_PAD2: snprintf(out, n, "%s", g_cfg.pad2 == 0 ? "off" : g_cfg.pad2 == 2 ? "gamepad1" : "gamepad2"); break;
+    case IT_INTRO: snprintf(out, n, "%s", g_cfg.skip_intro == SKIP_ALWAYS ? "always" : g_cfg.skip_intro == SKIP_NEVER ? "never" : "after_first"); break;
     default: snprintf(out, n, "%d", i == IT_WIDE ? g_cfg.widescreen : i == IT_VSYNC ? g_cfg.vsync :
                       i == IT_PAD ? g_cfg.gamepad : g_cfg.rumble); break;
     }
@@ -114,6 +117,12 @@ static void change(int i, int dir) {
     case IT_PAD: g_cfg.gamepad = !g_cfg.gamepad; break;
     case IT_RUMBLE: g_cfg.rumble = !g_cfg.rumble; break;
     case IT_PAD2: g_cfg.pad2 = (g_cfg.pad2 + (dir > 0 ? 1 : 2)) % 3; break;
+    case IT_INTRO: {   /* Skip after first start, Always skip, Always play */
+        static const int order[3] = { SKIP_AFTER_FIRST, SKIP_ALWAYS, SKIP_NEVER };
+        int k = 0; while (k < 2 && order[k] != g_cfg.skip_intro) k++;
+        g_cfg.skip_intro = order[(k + (dir > 0 ? 1 : 2)) % 3];
+        break;
+    }
     default: return;
     }
     dirty[i] = 1;
