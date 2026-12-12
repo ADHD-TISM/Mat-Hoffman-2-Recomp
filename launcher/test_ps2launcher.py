@@ -107,7 +107,7 @@ def main():
             for c in s.get("choices", []):
                 manifest_keys |= set(c["set"])
             manifest_keys |= set(s.get("defaults", {}))
-        ini_keys = set(k for k, _v, _c in g["ini_defaults"])
+        ini_keys = set(k for k, _v, _c in g["ini_defaults"]) - {"config_version"}   # the file format, not a setting
         check("every ini default is a manifest setting", ini_keys <= manifest_keys or sorted(ini_keys - manifest_keys) == [])
 
         # manifest in sync with the profile

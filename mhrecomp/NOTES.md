@@ -609,3 +609,16 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
 - Tested: GS_SHOT_WINDOW=1 shots of all five in a 3440x1440 window at 1x (and fsr at 3x) look right; the GS
   target shots of the five runs are identical (gs_thread = 0). Menu: right x3 from smooth saves fsr, left saves
   nearest, right x5 comes back to smooth.
+
+## mh2.ini versioning (2026-12-12)
+- `config_version = 1` (new files from both launchers carry it). A file without it is version 0 (v0.1.0-v0.1.2).
+- At start-up an older file is copied to `mh2.ini.v<N>.bak` (once; an existing backup is kept), then each
+  step in config.c `step[]` takes it one version forward through config_save (in place). 0 -> 1 only adds the
+  version line. A newer version is read as it is and never rewritten.
+- Values: whole numbers may carry a unit (`50%`, `2x`) and a comment after a blank (`50 # quiet`); out of range
+  is clamped with a log line (scale 1-8, volume 0-100, window 320x240-16384x16384, on/off numbers); an
+  unreadable value keeps the default with a log line; unknown keys are logged and ignored. `scale = 0` and
+  `window_size = 0x0` keep their old meanings (command line's scale, auto).
+- Tested: the v0.1.2 RecompLauncher default file and the old launcher's 54-key file migrate (only the version
+  line added, backup identical); a second start writes nothing; out-of-range and bad values; a version-5 file
+  stays untouched. Not tested: a read-only folder (the code logs and skips the migration).

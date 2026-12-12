@@ -949,7 +949,8 @@ SETTING_TABS = ["Gameplay", "Video", "Input", "Audio", "Debug", "All settings"]
 
 def default_ini_text():
     out = ["# Mat Hoffman's Pro BMX 2 recomp settings (mh2.ini). Delete this file to get the defaults back.",
-           "# The launcher's Settings tab edits it; updates never replace it.", ""]
+           "# The launcher's Settings tab edits it; updates never replace it.", "",
+           "# Settings file format (the game updates older files itself; do not change)", "config_version = 1"]
     for key, _tab, _lab, kind, _ch, dflt, comment in SETTINGS:
         if comment:
             out.append("# " + comment)

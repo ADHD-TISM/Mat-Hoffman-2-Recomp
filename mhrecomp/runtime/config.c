@@ -54,39 +54,91 @@ static char *trim(char *s) {
     return s;
 }
 
-static int as_bool(const char *v) { return !_stricmp(v, "1") || !_stricmp(v, "on") || !_stricmp(v, "true") || !_stricmp(v, "yes"); }
+/* a whole number, or 0 with *ok = 0; a unit after it is allowed (50%, 2x), as atoi did before */
+static int as_int(const char *v, int *ok) {
+    char *e; long n = strtol(v, &e, 10);
+    while (*e == ' ' || *e == '\t') e++;
+    if (*e == '%' || *e == 'x' || *e == 'X') e++;
+    *ok = e != v && !*e;
+    if (n > 1000000) n = 1000000;
+    if (n < -1000000) n = -1000000;
+    return *ok ? (int)n : 0;
+}
+static int clampi(int n, int lo, int hi) { return n < lo ? lo : n > hi ? hi : n; }
+static void bad(int line, const char *k, const char *v) { LOG("mh2.ini line %d: \"%s\" is not a value for %s, the default is kept\n", line, v, k); }
+static void clamped(int line, const char *k, const char *v, int n) { LOG("mh2.ini line %d: %s = %s is out of range, %d is used\n", line, k, v, n); }
+
+/* on/off: 1 on true yes / 0 off false no; another number counts as on if not 0 (the nearest valid value).
+   Anything else keeps *dst (the default) */
+static void set_bool(int *dst, const char *k, const char *v, int line) {
+    int ok, n = as_int(v, &ok);
+    if (!_stricmp(v, "on") || !_stricmp(v, "true") || !_stricmp(v, "yes")) *dst = 1;
+    else if (!_stricmp(v, "off") || !_stricmp(v, "false") || !_stricmp(v, "no")) *dst = 0;
+    else if (ok) { *dst = n != 0; if (n != 0 && n != 1) clamped(line, k, v, 1); }
+    else bad(line, k, v);
+}
+
+/* mh2.ini's format version: config_version = N. A file without it is version 0 (v0.1.2 and before). Each
+   migration step takes a file one version forward and keeps its settings (config_migrate). */
+#define CFG_VERSION 1
+static int file_version;
 
 static void set(const char *k, char *v, int line) {
-    if (!_stricmp(k, "scale")) {
-        int n = atoi(v);
+    int ok, n = as_int(v, &ok);
+    if (!_stricmp(k, "config_version")) { file_version = ok && n > 0 ? n : 0; if (!ok) bad(line, k, v); }
+    else if (!_stricmp(k, "scale")) {   /* 1..8 or match; the GPU's limit is applied in gs_gl.c */
         if (!_stricmp(v, "match")) g_cfg.scale = SCALE_MATCH;
-        else if (n >= 1) g_cfg.scale = n > 8 ? 8 : n;   /* 1..8; the GPU's limit is applied in gs_gl.c */
+        else if (ok && n == 0) {}   /* 0: leave the command line's (as before) */
+        else if (ok) { g_cfg.scale = clampi(n, 1, 8); if (g_cfg.scale != n) clamped(line, k, v, g_cfg.scale); }
+        else bad(line, k, v);
     }
-    else if (!_stricmp(k, "window_size")) {
-        int w, h;
-        if (_stricmp(v, "auto") && sscanf(v, "%dx%d", &w, &h) == 2 && w >= 320 && h >= 240) { g_cfg.window_w = w; g_cfg.window_h = h; }
+    else if (!_stricmp(k, "window_size")) {   /* auto, or WxH from 320x240 to 16384x16384 */
+        int w, h; char tail;
+        if (!_stricmp(v, "auto") || !strcmp(v, "0x0")) g_cfg.window_w = g_cfg.window_h = 0;
+        else if (sscanf(v, "%dx%d%c", &w, &h, &tail) == 2) {
+            g_cfg.window_w = clampi(w, 320, 16384); g_cfg.window_h = clampi(h, 240, 16384);
+            if (g_cfg.window_w != w || g_cfg.window_h != h)
+                LOG("mh2.ini line %d: window_size = %s is out of range, %dx%d is used\n", line, v, g_cfg.window_w, g_cfg.window_h);
+        }
+        else bad(line, k, v);
     }
-    else if (!_stricmp(k, "fullscreen")) g_cfg.fullscreen = as_bool(v);
-    else if (!_stricmp(k, "aspect")) g_cfg.stretch = !_stricmp(v, "stretch");
-    else if (!_stricmp(k, "filter")) {   /* an unknown name keeps the default (smooth), as before */
-        for (int i = 0; i < FILTER_N; i++) if (!_stricmp(v, cfg_filter_name[i])) g_cfg.filter = i;
+    else if (!_stricmp(k, "fullscreen")) set_bool(&g_cfg.fullscreen, k, v, line);
+    else if (!_stricmp(k, "aspect")) {
+        if (!_stricmp(v, "stretch")) g_cfg.stretch = 1;
+        else if (!_stricmp(v, "4:3")) g_cfg.stretch = 0;
+        else bad(line, k, v);
     }
-    else if (!_stricmp(k, "frame_limit")) g_cfg.frame_limit = as_bool(v);
-    else if (!_stricmp(k, "vsync")) g_cfg.vsync = as_bool(v);
-    else if (!_stricmp(k, "volume")) { char e[32]; int n = atoi(v); if (n < 0) n = 0; if (n > 100) n = 100;   /* spu2.c reads SPU_VOLUME */
-                                       if (!getenv("SPU_VOLUME")) { snprintf(e, sizeof e, "SPU_VOLUME=%d", n); _putenv(e); } }
-    else if (!_stricmp(k, "gs_thread")) g_gs_thread_cfg = as_bool(v);
-    else if (!_stricmp(k, "gamepad")) g_cfg.gamepad = as_bool(v);
-    else if (!_stricmp(k, "widescreen")) g_cfg.widescreen = as_bool(v);
-    else if (!_stricmp(k, "skip_intro")) g_cfg.skip_intro = as_bool(v);
-    else if (!_stricmp(k, "rumble")) g_cfg.rumble = as_bool(v);
-    else if (!_stricmp(k, "pad2")) g_cfg.pad2 = !_stricmp(v, "off") || !_stricmp(v, "0") ? 0 : !_stricmp(v, "gamepad1") ? 2 : 1;
+    else if (!_stricmp(k, "filter")) {
+        int f = -1;
+        for (int i = 0; i < FILTER_N; i++) if (!_stricmp(v, cfg_filter_name[i])) f = i;
+        if (f >= 0) g_cfg.filter = f; else bad(line, k, v);
+    }
+    else if (!_stricmp(k, "frame_limit")) set_bool(&g_cfg.frame_limit, k, v, line);
+    else if (!_stricmp(k, "vsync")) set_bool(&g_cfg.vsync, k, v, line);
+    else if (!_stricmp(k, "volume")) {   /* 0..100; spu2.c reads SPU_VOLUME */
+        if (!ok) { bad(line, k, v); return; }
+        char e[32]; int c = clampi(n, 0, 100);
+        if (c != n) clamped(line, k, v, c);
+        if (!getenv("SPU_VOLUME")) { snprintf(e, sizeof e, "SPU_VOLUME=%d", c); _putenv(e); }
+    }
+    else if (!_stricmp(k, "gs_thread")) set_bool(&g_gs_thread_cfg, k, v, line);
+    else if (!_stricmp(k, "gamepad")) set_bool(&g_cfg.gamepad, k, v, line);
+    else if (!_stricmp(k, "widescreen")) set_bool(&g_cfg.widescreen, k, v, line);
+    else if (!_stricmp(k, "skip_intro")) set_bool(&g_cfg.skip_intro, k, v, line);
+    else if (!_stricmp(k, "rumble")) set_bool(&g_cfg.rumble, k, v, line);
+    else if (!_stricmp(k, "pad2")) {   /* off, gamepad2 (the second pad), gamepad1 (the first pad) */
+        if (!_stricmp(v, "off") || !_stricmp(v, "0")) g_cfg.pad2 = 0;
+        else if (!_stricmp(v, "gamepad1")) g_cfg.pad2 = 2;
+        else if (!_stricmp(v, "gamepad2") || !_stricmp(v, "on") || !_stricmp(v, "1")) g_cfg.pad2 = 1;
+        else bad(line, k, v);
+    }
     /* debug switches the runtime reads from the environment (once, lazily) */
-    else if (!_stricmp(k, "async_tex_sync")) { if (as_bool(v)) _putenv("GS_ASYNC_TEX_SYNC=1"); }
+    else if (!_stricmp(k, "async_tex_sync")) { int b = 0; set_bool(&b, k, v, line); if (b) _putenv("GS_ASYNC_TEX_SYNC=1"); }
     else if (!_stricmp(k, "exact_gs_sync")) {}   /* old key: exact is the default now */
     else if (!_stricmp(k, "vu_mode")) {
         if (!_stricmp(v, "interpreter")) _putenv("VU_INTERP=1");
         else if (!_stricmp(v, "check")) _putenv("VU_CHECK=1");
+        else if (_stricmp(v, "recompiled")) bad(line, k, v);
     }
     else {
         for (int b = 0; b < CFG_NKEYS; b++) {
@@ -100,10 +152,36 @@ static void set(const char *k, char *v, int line) {
             g_cfg.keys[b][0] = vk[0]; g_cfg.keys[b][1] = vk[1];
             return;
         }
+        LOG("mh2.ini line %d: unknown setting \"%s\", ignored\n", line, k);
     }
 }
 
 static char loaded_path[MAX_PATH];   /* config_save writes back here; empty = no file was read */
+int config_save(const char *const *keys, const char *const *vals, int nkeys);
+
+/* Migration steps: step[k] takes a version-k file to version k+1 and writes the new version number, all
+   through config_save (in place: comments, order and the other settings stay). Keep every step. */
+static int to_v1(void) {   /* v0 (v0.1.2 and before) -> v1: same keys; only the version line is added */
+    const char *k[] = { "config_version" }, *v[] = { "1" };
+    return config_save(k, v, 1);
+}
+static int (*const step[CFG_VERSION])(void) = { to_v1 };
+
+/* after the file is read: an older version is copied to <file>.v<N>.bak (once), then migrated step by step.
+   A newer version (from a newer build) is read as it is and left alone. */
+static void config_migrate(void) {
+    if (file_version > CFG_VERSION) { LOG("config: %s is version %d, newer than this build's %d: read as it is\n", loaded_path, file_version, CFG_VERSION); return; }
+    if (file_version == CFG_VERSION) return;
+    char bak[MAX_PATH + 16]; snprintf(bak, sizeof bak, "%s.v%d.bak", loaded_path, file_version);
+    if (!CopyFileA(loaded_path, bak, TRUE) && GetLastError() != ERROR_FILE_EXISTS) {
+        LOG("config: cannot back up %s to %s, it is not migrated\n", loaded_path, bak); return;
+    }
+    for (int v = file_version; v < CFG_VERSION; v++) {
+        if (!step[v]()) { LOG("config: migration from version %d failed, %s stays at version %d\n", v, loaded_path, v); return; }
+        LOG("config: %s migrated from version %d to %d (backup %s)\n", loaded_path, v, v + 1, bak);
+    }
+    file_version = CFG_VERSION;
+}
 
 void config_load(const char *path) {
     FILE *f = fopen(path, "r");
@@ -118,10 +196,13 @@ void config_load(const char *path) {
         char *eq = strchr(s, '=');
         if (!eq) continue;
         *eq = 0;
+        for (char *c = eq + 1; *c; c++)   /* a comment after the value: "volume = 50 # quiet" */
+            if ((*c == '#' || *c == ';') && (c[-1] == ' ' || c[-1] == '\t')) { *c = 0; break; }
         set(trim(s), trim(eq + 1), line);
     }
     fclose(f);
-    LOG("config: read %s\n", path);
+    LOG("config: read %s (version %d)\n", path, file_version);
+    config_migrate();
 }
 
 /* The in-game menu (menu.c) changed these settings: write them into mh2.ini.
@@ -132,17 +213,17 @@ void config_load(const char *path) {
  * mh2.ini was read at start-up: development runs without one keep it so. */
 int config_save(const char *const *keys, const char *const *vals, int nkeys) {
     if (nkeys <= 0) return 0;
-    if (!loaded_path[0]) { LOG("config: no mh2.ini was read, menu changes are not saved\n"); return 0; }
+    if (!loaded_path[0]) { LOG("config: no mh2.ini was read, settings are not saved\n"); return 0; }
     FILE *f = fopen(loaded_path, "rb");
-    if (!f) { LOG("config: cannot read %s, menu changes are not saved\n", loaded_path); return 0; }
+    if (!f) { LOG("config: cannot read %s, settings are not saved\n", loaded_path); return 0; }
     fseek(f, 0, SEEK_END); long size = ftell(f); fseek(f, 0, SEEK_SET);
     char *text = size >= 0 && size < (16 << 20) ? malloc((size_t)size + 1) : NULL;
     size_t got = text ? fread(text, 1, (size_t)size, f) : 0;
     fclose(f);
-    if (!text || got != (size_t)size) { free(text); LOG("config: cannot read %s, menu changes are not saved\n", loaded_path); return 0; }
+    if (!text || got != (size_t)size) { free(text); LOG("config: cannot read %s, settings are not saved\n", loaded_path); return 0; }
     text[size] = 0;
     if (memchr(text, 0, (size_t)size)) {    /* UTF-16 or binary: the line walk below would cut it short */
-        free(text); LOG("config: %s is not plain text, menu changes are not saved\n", loaded_path); return 0;
+        free(text); LOG("config: %s is not plain text, settings are not saved\n", loaded_path); return 0;
     }
     char tmp[MAX_PATH + 8]; snprintf(tmp, sizeof tmp, "%s.new", loaded_path);
     FILE *o = fopen(tmp, "wb");
@@ -176,6 +257,6 @@ int config_save(const char *const *keys, const char *const *vals, int nkeys) {
     ok = fclose(o) == 0 && ok;
     if (ok) ok = MoveFileExA(tmp, loaded_path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
     if (!ok) DeleteFileA(tmp);
-    LOG(ok ? "config: menu settings written to %s\n" : "config: could not write %s, it is unchanged\n", loaded_path);
+    LOG(ok ? "config: settings written to %s\n" : "config: could not write %s, it is unchanged\n", loaded_path);
     return ok;
 }

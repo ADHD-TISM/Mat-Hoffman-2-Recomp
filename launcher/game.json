@@ -51,6 +51,11 @@
  ],
  "ini_defaults": [
   [
+   "config_version",
+   "1",
+   "Settings file format (the game updates older files itself; do not change)"
+  ],
+  [
    "scale",
    "2",
    "Internal 3D resolution: 1 = original PS2, 2-8 = sharper (limited by the GPU), match = follow the window height"

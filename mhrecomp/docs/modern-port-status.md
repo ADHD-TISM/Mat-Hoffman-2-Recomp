@@ -25,7 +25,7 @@ and a search of `runtime/` and `launcher/`. "Not found" means a search did not f
 | 14 | Disc handling | Partial | Reads `.iso`, raw `.bin` and `.cue` (volume descriptor check); the launcher checks the `SYSTEM.CNF` boot serial and the SHA-256 of the code pieces it takes from the disc, and caches what it found | `.chd`; a whole-disc known-dump table (Redump); distinct "bad dump" and "modified dump" messages |
 | 15 | Logging and crashes | Partial | `mh2.log`; RecompLauncher keeps `mh2.1.log` and `mh2.2.log`, the old launcher `mh2.prev.log`; crash minidump `mh2_crash.dmp`, "CRASH:" log lines and a message box in window runs | Last 10 logs; logs under the user profile; "Open log folder" in the menu; copy-to-clipboard on the crash box |
 | 16 | Regression tests | Partial | `--turbo`, `PAD_SCRIPT`/`PAD2_SCRIPT`, `GS_SHOT` dumps, `VU_CHECK`, `CRASH_TEST`, `MENU_TEST`, soak scripts; the exit report lists slow frames, the worst frames and present gaps | A golden-image compare tool; a stored replay per level; a 99th-percentile regression threshold |
-| 17 | Config versioning | None | Unknown keys ignored; some values clamped (`scale`, `volume`) | A version line, step-by-step migration with a backup, clamping of every value |
+| 17 | Config versioning | Done | `config_version = 1`; older files are backed up to `mh2.ini.v<N>.bak` and migrated one step at a time (steps kept in `config.c`); a newer version is read and left alone; every value checked: out of range clamped to the nearest valid value, unreadable values keep the default, unknown keys logged | — |
 | 18 | Licences | Partial | MIT `LICENSE`; release zips carry `THIRD_PARTY_NOTICES.txt` with the embedded Python's licence; `docs/third-party.md` credits AMD FSR 1 (MIT) | Complete third-party list (MinGW runtime and others); an About page |
 
 ## P1 and P2
@@ -56,7 +56,7 @@ In this order. Section 4 first: the user named graphics upscaling a main item (2
    5. Research done 2026-12-12 (`docs/upscale-2d-and-motion.md`): motion vectors are possible only inside the VU stage;
       2-4 weeks for the static world plus camera. Not built; first two measurements listed there.
    6. Acceptance: 4x at 3440x1440 holds 60 fps; no seams on UI or fonts at 1x, 2x, 4x and 8x.
-2. The other open P0 items, smallest first: config versioning (17), third-party licence list (18),
+2. The other open P0 items, smallest first: config versioning (17, done 2026-12-12), third-party licence list (18),
    `skip_intro = after_first` (13), logging (15), menu Undo / Reset (1), widescreen (5, large).
 3. Before the next tag: bump the launcher version (MIPS speed-up changes; `LAUNCHER_VERSION` in
    `launcher/mh2launcher.py` is 4, `launcher_version` in `launcher/game.json` is 1).
