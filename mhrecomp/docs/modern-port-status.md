@@ -49,9 +49,12 @@ In this order. Section 4 first: the user named graphics upscaling a main item (2
       is at least as tall as the picture on screen: 4x at 3440x1440). 8x used 1.3 GB of GPU memory on the route.
    2. Done 2026-12-12: output filters bilinear, sharp-bilinear and FSR 1 (`filter = bilinear | sharp | fsr`); sharp and
       fsr only enlarge, so above the window's size they act as smooth. Credit in `docs/third-party.md`.
-   3. 2D layers (HUD, text, FMV) scaled apart from 3D.
-   4. Upscale artifacts: seams, sprite gaps, cracks.
-   5. Research only: can motion vectors come from VU1 output (for FSR 2/3, DLSS, XeSS, all P2)? Report before building.
+   3. 2D layers (HUD, text, FMV) scaled apart from 3D. Checked 2026-12-12, not built: see `docs/upscale-2d-and-motion.md`.
+      Fonts are clean at 1x, 2x, 4x and 8x. The HUD divider lines turn dashed above 1x. Needs a GS coverage rule for
+      half-pixel sprites; sampling sprites at the 1x point alone did not fix the lines.
+   4. Upscale artifacts: no seams or gaps seen on the sampled menus and HUD at 2x to 8x; the dashed lines above are the one artifact.
+   5. Research done 2026-12-12 (`docs/upscale-2d-and-motion.md`): motion vectors are possible only inside the VU stage;
+      2-4 weeks for the static world plus camera. Not built; first two measurements listed there.
    6. Acceptance: 4x at 3440x1440 holds 60 fps; no seams on UI or fonts at 1x, 2x, 4x and 8x.
 2. The other open P0 items, smallest first: config versioning (17), third-party licence list (18),
    `skip_intro = after_first` (13), logging (15), menu Undo / Reset (1), widescreen (5, large).
