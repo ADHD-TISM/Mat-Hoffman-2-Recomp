@@ -103,8 +103,8 @@ game and opens a menu with settings and Exit. Its changes are saved to `game\mh2
 For a bug report, **Game > Copy log** in that menu puts the end of this run's
 log (1 MB at most) on the clipboard; paste it into the issue. **The log shows
 folder paths**, such as the game's folder and your disc image's. Your Windows
-user folder is written as `%USERPROFILE%`, but other folder names stay. Read
-it before you post it.
+user folder, written out in full, shows as `%USERPROFILE%`; other folder names
+(and a short 8.3 form of a path) stay. Read it before you post it.
 
 ## Settings
 

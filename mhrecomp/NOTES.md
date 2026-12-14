@@ -747,6 +747,9 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   < > around their text. README warns that the log shows folder paths.
 - Checked: MENU_TEST in a window copied the run's log (5283 bytes, first line the version); a scratch copy of the
   code on a 3.2 MB file gave 1,048,572 bytes starting at a line start.
+- Codex review: an empty selection (an empty log) now says "The log is empty" and leaves the clipboard alone;
+  README: only the profile folder written out in full is masked. Known: before Windows 10 1903 (no UTF-8 code
+  page) a non-ASCII path in the log may show as replacement characters.
 
 ## About page (2026-12-14)
 - Pause menu > Game > About: the version (MH2_VERSION, "developer build" without it), this program's MIT

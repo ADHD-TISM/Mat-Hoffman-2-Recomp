@@ -89,7 +89,7 @@ static const char *const about[] = {
     "Full licence texts: mhrecomp\\THIRD_PARTY_LICENSES.md",
     "in the game's install folder (next to the game folder).",
 };
-static int copylog_state;      /* Copy log row: 0 not used yet, 1 copied, -1 no log file, -2 could not copy */
+static int copylog_state;      /* Copy log row: 0 not used yet, 1 copied, -1 no log file, -2 could not copy, -3 empty */
 int gsgl_clipboard_set(const char *utf8);
 /* Copy log: the end of this run's own log (log.c: <log folder>\<stem>.log, which no other run writes), 1 MB at most
    from a line start, onto the clipboard for a bug report (BMX 2's rule). The user's profile folder is already
@@ -121,6 +121,7 @@ static int copy_log(void) {
             else while (*s && ((unsigned char)*s & 0xc0) == 0x80) s++;   /* one long line: not mid-character */
         }
     }
+    if (!*s) { free(buf); return -3; }                 /* nothing to copy: the clipboard is left as it is (Codex) */
     ok = gsgl_clipboard_set(s);
     LOG("menu: log %s (%u bytes)\n", ok ? "copied to the clipboard" : "could not be copied", (unsigned)strlen(s));
     free(buf);
@@ -215,7 +216,7 @@ static void value_text(int i, char *out, size_t n) {
     case IT_RESET: snprintf(out, n, "%s", reset_armed ? "Press again to reset" : ""); break;
     case IT_LOGS: snprintf(out, n, "%s", !log_dir() ? "No log folder" : logs_opened ? "Opened (Alt+Tab to it)" : ""); break;
     case IT_COPYLOG: snprintf(out, n, "%s", copylog_state == 1 ? "Copied (Ctrl+V)" : copylog_state == -1 ? "No log file found" :
-                              copylog_state == -2 ? "Could not copy" : ""); break;
+                              copylog_state == -2 ? "Could not copy" : copylog_state == -3 ? "The log is empty" : ""); break;
     case IT_EXIT: snprintf(out, n, "%s", exit_armed ? "Press again to exit" : ""); break;
     }
 }
