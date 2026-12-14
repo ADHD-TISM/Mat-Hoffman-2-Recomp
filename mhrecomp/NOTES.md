@@ -814,7 +814,7 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   `--log-level normal|verbose` wins (any other value stops with a message). Verbose turns on the memory-card
   calls (--log-mc), pad changes (--log-pad) and the frame-timing lines over their thresholds (slow frames, pace
   and present gaps; graphics thread busy and GPU time only with GS_FRAME_TIMES too); "log: level ..." at start. --log-frames now means level 2:
-  only it logs every present (gsthread.c). The first frame after the pause menu is not a "pace gap" (kernel.c).
+  only it logs presents (gsthread.c: those over 3 ms; every one with PRESENT_LOG_ALL=1 too). The first frame after the pause menu is not a "pace gap" (kernel.c).
   Launchers: RecompLauncher "Log detail" (Game group), the old launcher's Debug tab; ini default normal.
 - Checked (turbo, 2500 frames): verbose ini -> 392 mc lines, pad lines; normal and "junk" (logged) -> normal;
   verbose ini with --log-level normal -> normal; --log-level loud -> stops with the message. Launcher tests pass.
