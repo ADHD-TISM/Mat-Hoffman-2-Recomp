@@ -931,6 +931,8 @@ SETTINGS = [
      "1 = use gamepads (Xbox: A = cross, B = circle, X = square, Y = triangle; PlayStation, Switch and others through SDL 3) for player 1 and the Player 2 pad setting; 0 = keyboard only"),
     ("rumble", "Gameplay", "Gamepad vibration", "bool", B01, "1",
      "1 = the gamepad vibrates when the game asks for it (also needs Vibration: On in the game's Options > Controller)"),
+    ("deadzone", "Gameplay", "Stick dead zone", "choice", ["default", "5", "10", "15", "20", "25", "30", "35", "40"], "default",
+     "How far a stick must move before the game sees it: default (XInput's own values, about 25%) or a percent of the travel. If a worn stick drifts, use 30 or more"),
     ("pad2", "Gameplay", "Player 2 pad", "choice", ["gamepad2", "gamepad1", "off"], "gamepad2",
      "Player 2 (Multiplayer): gamepad2 = second gamepad, gamepad1 = first gamepad (player 1 uses the keyboard), off. Needs gamepads on"),
     ("skip_intro", "Gameplay", "Skip intro movies", "choice", ["after_first", "always", "never"], "after_first",

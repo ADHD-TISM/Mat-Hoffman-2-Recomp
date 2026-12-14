@@ -714,3 +714,13 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   with the same SDL pad (plat_sdlpad_gen): a slot read for the first time, or a pad newly opened there, only seeds.
 - Checked: build, scripted ride, MENU_TEST opens and closes the menu in a window. Not checked: with real pads
   (none here). Codex: 5 passes.
+
+## Stick dead zone setting (2026-12-14)
+- `deadzone` = default | 1-50 (percent of the stick's travel, both sticks); menu Controls > Stick dead zone
+  (Default, 5-40 in steps of 5), mh2.ini, both launchers. default keeps the old values exactly (XInput's 7849 left,
+  8689 right, travel not rescaled). A set value rescales the travel past it (pad.c axis_dz, WRC's rule): the PS2
+  axis reads 129 / 127 just past the edge and 255 / 0 at full travel. 0 reads as default; over 50 and below 0
+  are clamped to 50 / 1. The default is about 24 % (left) and 27 % (right), so 5-20 are smaller dead zones: the
+  menu and launchers say "Default (about 25%)", and the help says 30 % or more for a drifting stick.
+- Checked: ini values 20, 99 (clamped to 50), abc (the earlier value kept, logged), default, 0; MENU_TEST right x2 saves 10;
+  axis_dz ends (0, 255) and edges (127, 129) in a scratch test. Not checked with a real stick (no pad here).

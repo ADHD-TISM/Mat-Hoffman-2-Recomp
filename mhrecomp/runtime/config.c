@@ -11,7 +11,7 @@ const char *const cfg_filter_name[FILTER_N] = { "nearest", "smooth", "bilinear",
 
 bmx2_cfg g_cfg = {
     .scale = 0, .window_w = 0, .window_h = 0, .fullscreen = 0, .stretch = 0, .filter = FILTER_SMOOTH, .hud_snap = 1,
-    .frame_limit = 1, .vsync = 1, .skip_intro = SKIP_AFTER_FIRST, .gamepad = 1, .pad2 = 1, .rumble = 1,
+    .frame_limit = 1, .vsync = 1, .skip_intro = SKIP_AFTER_FIRST, .gamepad = 1, .pad2 = 1, .rumble = 1, .deadzone = -1,
     .keys = {
         [CFG_UP] = { VK_UP }, [CFG_DOWN] = { VK_DOWN }, [CFG_LEFT] = { VK_LEFT }, [CFG_RIGHT] = { VK_RIGHT },
         [CFG_START] = { VK_RETURN }, [CFG_SELECT] = { VK_BACK, VK_RSHIFT },
@@ -130,6 +130,12 @@ static void set(const char *k, char *v, int line) {
     }
     else if (!_stricmp(k, "gs_thread")) set_bool(&g_gs_thread_cfg, k, v, line);
     else if (!_stricmp(k, "gamepad")) set_bool(&g_cfg.gamepad, k, v, line);
+    else if (!_stricmp(k, "deadzone")) {   /* default | 1..50 (percent); 0 is read as default */
+        if (!_stricmp(v, "default")) g_cfg.deadzone = -1;
+        else if (!ok) bad(line, k, v);
+        else if (n == 0) g_cfg.deadzone = -1;
+        else { int c = clampi(n, 1, 50); if (c != n) clamped(line, k, v, c); g_cfg.deadzone = c; }
+    }
     else if (!_stricmp(k, "widescreen")) {   /* off (0) | 16:9 (1, on) | 21:9 */
         if (!_stricmp(v, "21:9")) g_cfg.widescreen = 2;
         else if (!_stricmp(v, "16:9")) g_cfg.widescreen = 1;

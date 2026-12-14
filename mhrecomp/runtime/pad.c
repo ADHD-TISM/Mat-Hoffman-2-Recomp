@@ -239,6 +239,15 @@ static u8 axis(SHORT v, int flip) {
     return (u8)a;
 }
 
+/* deadzone setting: the travel past dz is rescaled, so the PS2 axis starts just off its centre (128) at the edge
+   instead of jumping (WRC's rule): 129..255 one way, 127..0 the other */
+static u8 axis_dz(SHORT v, int dz, int flip) {
+    int a = flip ? -(int)v : v; if (a < -32767) a = -32767; if (a > 32767) a = 32767;
+    if (a > dz) return (u8)(128 + 1 + (a - dz) * 126 / (32767 - dz));
+    if (a < -dz) return (u8)(128 - 1 - (-a - dz) * 127 / (32767 - dz));
+    return 128;
+}
+
 static void gamepad_in(pad_in *p, const xi_state *x);
 
 /* skip_intro: the boot movies end when Start is pressed, so while one of them
@@ -329,10 +338,18 @@ static void gamepad_in(pad_in *p, const xi_state *xp) {
         if (x.g.lt > 30) p->buttons |= B_L2;
         if (x.g.rt > 30) p->buttons |= B_R2;
         /* dead zone so a resting stick does not override the keyboard */
-        if (abs(x.g.lx) > 7849) p->lx = axis(x.g.lx, 0);
-        if (abs(x.g.ly) > 7849) p->ly = axis(x.g.ly, 1);
-        if (abs(x.g.rx) > 8689) p->rx = axis(x.g.rx, 0);
-        if (abs(x.g.ry) > 8689) p->ry = axis(x.g.ry, 1);
+        if (g_cfg.deadzone < 0) {        /* default: XInput's own values, the stick's travel as it is */
+            if (abs(x.g.lx) > 7849) p->lx = axis(x.g.lx, 0);
+            if (abs(x.g.ly) > 7849) p->ly = axis(x.g.ly, 1);
+            if (abs(x.g.rx) > 8689) p->rx = axis(x.g.rx, 0);
+            if (abs(x.g.ry) > 8689) p->ry = axis(x.g.ry, 1);
+        } else {                         /* deadzone = N %: both sticks; the travel past it is rescaled */
+            int dz = g_cfg.deadzone * 32767 / 100;
+            if (abs(x.g.lx) > dz) p->lx = axis_dz(x.g.lx, dz, 0);
+            if (abs(x.g.ly) > dz) p->ly = axis_dz(x.g.ly, dz, 1);
+            if (abs(x.g.rx) > dz) p->rx = axis_dz(x.g.rx, dz, 0);
+            if (abs(x.g.ry) > dz) p->ry = axis_dz(x.g.ry, dz, 1);
+        }
     }
 }
 
