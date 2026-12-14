@@ -114,6 +114,14 @@ picture filter, volume, vsync, gamepads, vibration and the key bindings.
 Delete the file to get the defaults back. The in-game widescreen option does
 not work in this game yet.
 
+**Monitor:** the pause menu (Esc) has a **Monitor** row: Auto, Primary, or one
+of your monitors by its own name (for example `Dell AW3418DW`). The window
+moves there at the next start. In `mh2.ini` it is `monitor = auto`, `primary`,
+or any part of the name. If that monitor is not connected, the game opens on
+the primary one. Auto picks a 3440x1440 monitor, else a second monitor, else
+the primary one. Two monitors with the same name are told apart as `Name` and
+`Name#2`.
+
 ## Saves
 
 The memory card is the folder `game\memcard\mc0`. Back it up to keep your saves.

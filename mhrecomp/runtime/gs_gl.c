@@ -160,25 +160,64 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return DefWindowProcA(h, m, w, l);
 }
 
-/* The window goes on the Dell AW3418DW: the 3440x1440 monitor, else any
- * non-primary one. Device names (\\.\DISPLAYn) change between boots. */
-static RECT mon_rect; static int mon_found; static char mon_name[32];
+/* Which monitor the window opens on (mh2.ini monitor; config.c monitor_choose; from BMX 2 f69c8b3):
+ *   auto (the default, the old rule): the 3440x1440 monitor, else any non-primary one, else the primary one;
+ *   primary: the primary one;
+ *   anything else: the monitor of that exact name (from the monitor, e.g. "Dell AW3418DW"), then "Name#k" the
+ *   k-th of that name, then the first whose name contains it, ignoring case; the primary one if none is connected.
+ * One monitor: gsgl_init still fits the window into its work area. Windows' device names (\\.\DISPLAYn) change
+ * between boots; the monitor's own name does not. */
+static RECT mon_rect, prim_rect; static int mon_found, prim_found; static char mon_name[64], prim_name[64];
+typedef struct { char name[64], key[72]; char dev[32]; RECT work; int primary, w, h; } mon_t;
+static mon_t mons[16]; static int nmons;
+static void friendly_name(const char *dev, char *out, size_t n) {   /* the monitor's own name for \\.\DISPLAYn */
+    out[0] = 0;
+    static DISPLAYCONFIG_PATH_INFO paths[128]; static DISPLAYCONFIG_MODE_INFO modes[256];   /* start-up only, one thread */
+    UINT32 np = 0, nm = 0; LONG rc = ERROR_INSUFFICIENT_BUFFER;
+    for (int tries = 0; tries < 3 && rc == ERROR_INSUFFICIENT_BUFFER; tries++) {   /* a dock or a monitor changing meanwhile */
+        if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &np, &nm) != ERROR_SUCCESS || !np || np > 128 || nm > 256) return;
+        rc = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &np, paths, &nm, modes, NULL);
+    }
+    if (rc != ERROR_SUCCESS) return;
+    for (UINT32 i = 0; i < np; i++) {
+        DISPLAYCONFIG_SOURCE_DEVICE_NAME s = { 0 };
+        s.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME; s.header.size = sizeof s;
+        s.header.adapterId = paths[i].sourceInfo.adapterId; s.header.id = paths[i].sourceInfo.id;
+        if (DisplayConfigGetDeviceInfo(&s.header) != ERROR_SUCCESS) continue;
+        char sd[64] = ""; WideCharToMultiByte(CP_UTF8, 0, s.viewGdiDeviceName, -1, sd, sizeof sd, NULL, NULL);
+        if (_stricmp(sd, dev)) continue;
+        DISPLAYCONFIG_TARGET_DEVICE_NAME t = { 0 };
+        t.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME; t.header.size = sizeof t;
+        t.header.adapterId = paths[i].targetInfo.adapterId; t.header.id = paths[i].targetInfo.id;
+        if (DisplayConfigGetDeviceInfo(&t.header) == ERROR_SUCCESS && t.monitorFriendlyDeviceName[0]) {
+            char full[256];   /* the whole name (64 wide characters at most), then cut to fit, always ended */
+            if (WideCharToMultiByte(CP_UTF8, 0, t.monitorFriendlyDeviceName, -1, full, sizeof full, NULL, NULL) > 0)
+                snprintf(out, n, "%s", full);
+        }
+        return;
+    }
+}
 static BOOL CALLBACK mon_cb(HMONITOR m, HDC d, LPRECT r, LPARAM p) {
     (void)d; (void)r; (void)p;
     MONITORINFOEXA mi; mi.cbSize = sizeof mi;
     if (!GetMonitorInfoA(m, (MONITORINFO *)&mi)) return TRUE;
-    int w = mi.rcMonitor.right - mi.rcMonitor.left, h = mi.rcMonitor.bottom - mi.rcMonitor.top;
-    int dell = w == 3440 && h == 1440;
-    if (getenv("GS_PRIMARY_MONITOR")) {   /* debug (start-up only): put the window on the primary monitor */
-        if (mi.dwFlags & MONITORINFOF_PRIMARY) { mon_rect = mi.rcWork; mon_found = 1; snprintf(mon_name, sizeof mon_name, "%s", mi.szDevice); }
+    if (nmons >= 16) {   /* past the list: the primary one is still known */
+        if (mi.dwFlags & MONITORINFOF_PRIMARY) { prim_rect = mi.rcWork; prim_found = 1; snprintf(prim_name, sizeof prim_name, "%s", mi.szDevice); }
         return TRUE;
     }
-    if (dell || (!mon_found && !(mi.dwFlags & MONITORINFOF_PRIMARY))) {
-        mon_rect = mi.rcWork; mon_found = 1 + dell;
-        snprintf(mon_name, sizeof mon_name, "%s", mi.szDevice);
-    }
+    mon_t *o = &mons[nmons++];
+    snprintf(o->dev, sizeof o->dev, "%s", mi.szDevice);
+    friendly_name(mi.szDevice, o->name, sizeof o->name);
+    if (!o->name[0]) snprintf(o->name, sizeof o->name, "%s", mi.szDevice);   /* no name from the monitor */
+    { void monitor_cut_name(char *); monitor_cut_name(o->name); }
+    o->work = mi.rcWork; o->primary = (mi.dwFlags & MONITORINFOF_PRIMARY) != 0;
+    o->w = mi.rcMonitor.right - mi.rcMonitor.left; o->h = mi.rcMonitor.bottom - mi.rcMonitor.top;
+    if (o->primary) { prim_rect = mi.rcWork; prim_found = 1; snprintf(prim_name, sizeof prim_name, "%s", o->name); }
     return TRUE;
 }
+/* menu.c's Monitor row: the monitors found at start-up, by key (name, or "Name#k" for a repeated name) */
+int gsgl_monitor_count(void) { return nmons; }
+const char *gsgl_monitor_name(int i) { return i >= 0 && i < nmons ? mons[i].key : ""; }
 
 /* menu.c: window state and settings it changes (EE thread, which owns the window) */
 int gsgl_window_shown(void) { return wnd && shown; }
@@ -2095,6 +2134,27 @@ int gsgl_init(int show_window, int scale) {
     AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
     int ww = r.right - r.left, wh = r.bottom - r.top, x = CW_USEDEFAULT, y = CW_USEDEFAULT;
     EnumDisplayMonitors(NULL, NULL, mon_cb, 0);
+    {
+        const char *names[16]; int prim[16], wide[16], how = 0;
+        for (int i = 0; i < nmons; i++) {
+            names[i] = mons[i].name; prim[i] = mons[i].primary; wide[i] = mons[i].w == 3440 && mons[i].h == 1440;
+            { void monitor_key(int, const char *const *, int, char *, size_t); monitor_key(i + 1, names, i, mons[i].key, sizeof mons[i].key); }
+            LOG("gs: monitor %d: %s (%s, %dx%d%s)\n", i + 1, mons[i].name, mons[i].dev, mons[i].w, mons[i].h, mons[i].primary ? ", primary" : "");
+        }
+        int monitor_choose(int, const char *const *, const int *, const int *, const char *, int *);
+        /* GS_PRIMARY_MONITOR (debug, start-up only): the primary monitor, as before */
+        int k = monitor_choose(nmons, names, prim, wide, getenv("GS_PRIMARY_MONITOR") ? "primary" : g_cfg.monitor, &how);
+        int listed_primary = 0;
+        for (int i = 0; i < nmons; i++) listed_primary |= prim[i];
+        if ((how == 1 || how == 3) && !listed_primary && prim_found) {   /* the primary one is past the 16 listed */
+            mon_rect = prim_rect; mon_found = 1; memcpy(mon_name, prim_name, sizeof mon_name);
+        } else if (k >= 0) {
+            mon_rect = mons[k].work; mon_found = 1 + (how == 0 && wide[k]);
+            snprintf(mon_name, sizeof mon_name, "%s", mons[k].name);
+        }
+        if (how == 3) LOG("gs: monitor \"%s\" is not connected: the primary one is used\n", g_cfg.monitor);
+    }
+    if (!mon_found && prim_found) { mon_rect = prim_rect; mon_found = 1; memcpy(mon_name, prim_name, sizeof mon_name); }
     if (mon_found) {
         int mw = mon_rect.right - mon_rect.left, mh = mon_rect.bottom - mon_rect.top;
         if (wh > mh) { ww = ww * mh / wh; wh = mh; }
@@ -2151,7 +2211,7 @@ int gsgl_init(int show_window, int scale) {
         ast(&S_pub, S);
     }
     LOG("gs: OpenGL %s (%s), scale %dx%s (up to %dx), window on %s%s\n", (const char *)glGetString(GL_VERSION),
-        (const char *)glGetString(GL_RENDERER), S, ald(&match_on) ? " for now, then match window" : "", ald(&max_S), mon_found ? mon_name : "the default monitor", mon_found == 2 ? " (Dell 3440x1440)" : "");
+        (const char *)glGetString(GL_RENDERER), S, ald(&match_on) ? " for now, then match window" : "", ald(&max_S), mon_found ? mon_name : "the default monitor", mon_found == 2 ? " (3440x1440)" : "");
 
     prog = link(vs_src, fs_src);
     cprog = link(cvs_src, cfs_src);

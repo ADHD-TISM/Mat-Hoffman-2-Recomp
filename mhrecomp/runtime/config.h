@@ -27,6 +27,7 @@ typedef struct {
     int intro_seen;         /* 1 = the boot movies have played once (mh2.ini intro_seen, written by pad.c) */
     int widescreen;         /* 0 = 4:3, 1 = 16:9, 2 = 21:9: a wider 3D view (Hor+, camera hook in main.c) and a picture of that ratio */
     int stretch;            /* 1 = fill the window instead of 4:3 */
+    char monitor[64];       /* mh2.ini monitor: "" = auto (the old rule), "primary", or part of a monitor's name */
     int filter;             /* FILTER_*: how the picture reaches the window (gs_gl.c present_rect_) */
     int hud_snap;           /* 1 = above 1x, flat 2D triangles showing a texel or more per 1x pixel sample as at 1x (gs_gl.c u_snap) */
     int frame_limit;        /* 0 = run as fast as possible */

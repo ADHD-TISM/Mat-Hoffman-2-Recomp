@@ -764,3 +764,16 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   are logged as skipped; exit waits up to 5 s.
 - Checked: two F12 presses (posted WM_KEYDOWN) in a window gave two 1280x960 PNGs; Python decodes them, the
   CRCs match, no .part left; with the pause menu open the shot has no menu.
+
+## Monitor picker (2026-12-14)
+- From BMX 2 (f69c8b3, Windows part). mh2.ini `monitor` = auto (default: the old rule, the last 3440x1440
+  monitor, else a non-primary one, else the primary one) | primary | part of a monitor's own name (case ignored;
+  "Name#k" for the k-th of identical monitors). config.c monitor_choose: exact name, then the k-th, then a
+  substring; a name or #k not connected opens on the primary one (logged). gs_gl.c reads the names with
+  QueryDisplayConfig (the target's friendly name for the source's \\.\DISPLAYn), up to 16 monitors, each logged.
+  The window now falls back to the primary monitor when nothing else is chosen (it used CW_USEDEFAULT before).
+- Menu: Monitor row under Display (Auto, Primary, each monitor), saved as `monitor =`; the label reads "Monitor
+  (next start)" while it differs from the start-up value. Undo restores a hand-written name; Reset sets auto.
+- Checked on this PC (Dell AW3418DW, primary LC49G95T): auto and "Dell AW3418DW" -> Dell; primary and "lc49" ->
+  LC49G95T; "nothing" and "Dell AW3418DW#2" -> LC49G95T with the log line; menu right x3 from Auto saved
+  "LC49G95T"; Undo after a change brought "aw34" back and saved nothing.
