@@ -21,7 +21,9 @@ reads the code from your disc image and builds the game on your PC.
   automatic load at start).
 - Music, sound effects and movie sound.
 - Keyboard and gamepads: Xbox, DualShock 4, DualSense, Switch Pro and others
-  (through SDL 3), with rumble.
+  (through SDL 3), with rumble. PlayStation pads (DualShock 4, DualSense)
+  should work but are untested: please report how yours works (Issues > New
+  issue > Controller report).
 - Close to 60 fps in real time (a few slow frames).
 
 Most of this was tested with scripted input, plus some hand play.
@@ -86,14 +88,14 @@ Y = Triangle), DualShock 4 and DualSense (the same buttons; touchpad click =
 Select), Switch Pro and others, read through SDL 3 (`SDL3.dll` next to the
 game). Without SDL3.dll only Xbox-style (XInput) pads work. A second gamepad
 is player 2; any mix of pads works. Pads can be plugged in and out while
-playing. **F11** or
-**Alt+Enter** toggles fullscreen.
+playing. If a pad acts wrong when the game is started from Steam, turn off
+Steam Input for the game. **F11** or **Alt+Enter** toggles fullscreen.
 
 In the game: press Start once to skip the intro movie, and Start again at the
 title. On the results screen, Circle saves and Cross continues.
 
-**Esc** (or Back+Start on a gamepad) pauses the game and opens a menu with
-settings and Exit. Its changes are saved to `game\mh2.ini`.
+**Esc** (or Select+Start on a gamepad: Back+Start on an Xbox pad) pauses the
+game and opens a menu with settings and Exit. Its changes are saved to `game\mh2.ini`.
 
 ## Settings
 
