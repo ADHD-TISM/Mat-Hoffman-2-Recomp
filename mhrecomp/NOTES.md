@@ -722,6 +722,9 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   axis reads 129 / 127 just past the edge and 255 / 0 at full travel. 0 reads as default; over 50 and below 0
   are clamped to 50 / 1. The default is about 24 % (left) and 27 % (right), so 5-20 are smaller dead zones: the
   menu and launchers say "Default (about 25%)", and the help says 30 % or more for a drifting stick.
+- Known (Codex): the old launcher's Save rewrites the first line of a key, the game reads the last, so a hand-made
+  mh2.ini with two deadzone lines keeps the second (true of every key). The MH2_UNLOCK level picker shares the
+  menu's texture height, so each new menu row makes it a little smaller (testing only).
 - Checked: ini values 20, 99 (clamped to 50), abc (the earlier value kept, logged), default, 0; MENU_TEST right x2 saves 10;
   axis_dz ends (0, 255) and edges (127, 129) in a scratch test. Not checked with a real stick (no pad here).
 
