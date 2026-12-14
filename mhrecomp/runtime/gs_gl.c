@@ -292,11 +292,11 @@ static DWORD WINAPI watch_program(LPVOID p) {
     /* the window may be in the middle of being made: wait up to 2 s for it (Codex) */
     HWND w = NULL;
     for (int i = 0; i < 40 && !(w = (HWND)InterlockedCompareExchangePointer((PVOID volatile *)&wnd, NULL, NULL)); i++) Sleep(50);
-    if (!w) { watch_say("gs: no window yet: the game ends\n"); TerminateProcess(GetCurrentProcess(), 1); }
+    extern volatile LONG g_crashing;   /* main.c: a crash report in progress ends the game itself (Codex) */
+    if (!w) { while (g_crashing) Sleep(1000); watch_say("gs: no window yet: the game ends\n"); TerminateProcess(GetCurrentProcess(), 1); }
     PostMessageA(w, WM_CLOSE, 0, 0);
     Sleep(WATCH_WAIT_MS);
     /* a crash report in progress (main.c) ends the game itself when its box is closed: not cut off here (Codex) */
-    extern volatile LONG g_crashing;
     while (g_crashing) Sleep(1000);
     watch_say("gs: the game did not close within 10 s: it was ended\n");
     TerminateProcess(GetCurrentProcess(), 1);

@@ -48,6 +48,7 @@ static void prune(void) {
             snprintf(p, sizeof p, "%s\\%s.log", dir, s);
             if (DeleteFileA(p)) {   /* fails while that run still has it open: then its crash files stay too */
                 snprintf(p, sizeof p, "%s\\%s-crash.dmp", dir, s); DeleteFileA(p);
+                snprintf(p, sizeof p, "%s\\%s-crash.dmp.part", dir, s); DeleteFileA(p);   /* a dump cut off by an exit */
                 snprintf(p, sizeof p, "%s\\%s-crash.txt", dir, s); DeleteFileA(p);
                 snprintf(p, sizeof p, "%s\\%s-mh2.ini", dir, s); DeleteFileA(p);
             }

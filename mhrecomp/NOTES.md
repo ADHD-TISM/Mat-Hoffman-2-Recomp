@@ -812,6 +812,11 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   for "written whole"; the launcher watch thread waits while a report is in progress. Known: a stderr that is a
   full pipe (not how the launchers run it: they give it a file) would block the first log line; a crash file
   locked by a reader when its run is pruned stays (prune only looks at .log names).
+- Second Codex pass: prune also deletes a <stem>-crash.dmp.part left by an exit during the dump; the watch
+  thread's "no window yet" exit also waits for a report in progress. Known: the F12 size check does not see a
+  window that shrinks and grows back to the same size during the read; the launchers' build_tag is set right
+  after the exe is replaced, so a launcher killed between the two steps leaves the old tag; an up-to-date check
+  after a docs-only update relabels the same exe with the new tag (its runtime sources are the same).
 
 ## Log levels (2026-12-14)
 - From BMX 2 (06cdc41). mh2.ini `log_level` = normal | verbose (an unknown value reads as normal, logged);
