@@ -817,6 +817,9 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   window that shrinks and grows back to the same size during the read; the launchers' build_tag is set right
   after the exe is replaced, so a launcher killed between the two steps leaves the old tag; an up-to-date check
   after a docs-only update relabels the same exe with the new tag (its runtime sources are the same).
+- Codex pass on fa3797f: the watch thread's two forced exits now claim g_crashing (0 -> 2, watch_end) before
+  ending the game, so a crash report that starts in between is never cut off; a report already in progress (1)
+  keeps the game until its box is closed.
 
 ## Log levels (2026-12-14)
 - From BMX 2 (06cdc41). mh2.ini `log_level` = normal | verbose (an unknown value reads as normal, logged);

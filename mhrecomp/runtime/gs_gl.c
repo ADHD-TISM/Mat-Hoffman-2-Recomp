@@ -286,20 +286,25 @@ static HANDLE watch_log = INVALID_HANDLE_VALUE;
 static void watch_say(const char *s) {
     DWORD n; if (watch_log != INVALID_HANDLE_VALUE) WriteFile(watch_log, s, (DWORD)strlen(s), &n, NULL);
 }
+/* the watch thread's own end of the game, claimed against a crash report (main.c sets g_crashing to 1 when one
+   starts): 2 = the watch thread ends the game now, so a crash that starts later just waits; a report already in
+   progress keeps the game until its box is closed (Codex) */
+static void watch_end(void) {
+    extern volatile LONG g_crashing;
+    while (InterlockedCompareExchange(&g_crashing, 2, 0) == 1) Sleep(1000);
+    TerminateProcess(GetCurrentProcess(), 1);
+}
 static DWORD WINAPI watch_program(LPVOID p) {
     WaitForSingleObject((HANDLE)p, INFINITE);
     watch_say("gs: the program that started the game has ended: closing the game\n");
     /* the window may be in the middle of being made: wait up to 2 s for it (Codex) */
     HWND w = NULL;
     for (int i = 0; i < 40 && !(w = (HWND)InterlockedCompareExchangePointer((PVOID volatile *)&wnd, NULL, NULL)); i++) Sleep(50);
-    extern volatile LONG g_crashing;   /* main.c: a crash report in progress ends the game itself (Codex) */
-    if (!w) { while (g_crashing) Sleep(1000); watch_say("gs: no window yet: the game ends\n"); TerminateProcess(GetCurrentProcess(), 1); }
+    if (!w) { watch_say("gs: no window yet: the game ends\n"); watch_end(); }
     PostMessageA(w, WM_CLOSE, 0, 0);
     Sleep(WATCH_WAIT_MS);
-    /* a crash report in progress (main.c) ends the game itself when its box is closed: not cut off here (Codex) */
-    while (g_crashing) Sleep(1000);
     watch_say("gs: the game did not close within 10 s: it was ended\n");
-    TerminateProcess(GetCurrentProcess(), 1);
+    watch_end();   /* a crash report in progress (main.c) ends the game itself when its box is closed */
     return 0;
 }
 static ULONGLONG proc_created(HANDLE h) {
