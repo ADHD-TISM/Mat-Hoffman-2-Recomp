@@ -141,8 +141,9 @@ that backup.
 - **A message box says the game stopped because of an error:** the game saved
   a crash report on this PC (nothing is sent anywhere): a short `-crash.txt`, a
   small `-crash.dmp`, the run's log and a copy of `mh2.ini`, in
-  `%LOCALAPPDATA%\MatHoffman2Recomp\logs` (the box names them; the newest 10
-  runs are kept). Reporting is your choice: attach them to an issue. They show
+  `%LOCALAPPDATA%\MatHoffman2Recomp\logs` (the newest 10 runs are kept), or
+  `mh2_crash.txt` and `mh2_crash.dmp` in the game folder if that folder could
+  not be made. Attach the files the box lists; reporting is your choice. They show
   folder names, and the `.dmp` holds pieces of the game's memory (thread
   stacks), so look before you post them.
 - **The game closes without a message:** `game\mh2.log` holds the game's own

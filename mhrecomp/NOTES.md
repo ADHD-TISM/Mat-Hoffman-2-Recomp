@@ -795,6 +795,10 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   not named; the box's buffers are static and it names the faulting module (a DLL) when known. Known, as in
   BMX 2: the helper thread is created in the filter, so a crash while the loader lock is held gets no dump or
   module line (the text report is already written).
+- Codex review fixes: the dump is written as <dump>.part and named only when complete; every report line counts
+  for "written whole"; the launcher watch thread waits while a report is in progress. Known: a stderr that is a
+  full pipe (not how the launchers run it: they give it a file) would block the first log line; a crash file
+  locked by a reader when its run is pruned stays (prune only looks at .log names).
 
 ## Log levels (2026-12-14)
 - From BMX 2 (06cdc41). mh2.ini `log_level` = normal | verbose (an unknown value reads as normal, logged);

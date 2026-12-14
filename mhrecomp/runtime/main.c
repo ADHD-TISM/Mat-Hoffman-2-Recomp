@@ -45,7 +45,7 @@ typedef BOOL (WINAPI *minidump_fn)(HANDLE, DWORD, HANDLE, int, void *, void *, v
 /* set by crash_install: the filter takes no CRT stream lock (another thread may have crashed
    holding it) and loads no DLL on the crashed thread (the loader lock) */
 static HANDLE crash_log_h = INVALID_HANDLE_VALUE, crash_sess_h = INVALID_HANDLE_VALUE;
-static char crash_txt[3 * MAX_PATH + 128], crash_dump[3 * MAX_PATH + 128], crash_ini[3 * MAX_PATH + 128];   /* set by crash_install */
+static char crash_txt[3 * MAX_PATH + 128], crash_dump[3 * MAX_PATH + 128], crash_part[3 * MAX_PATH + 140], crash_ini[3 * MAX_PATH + 128];   /* set by crash_install */
 static minidump_fn crash_md;
 static char crash_dir[4 * MAX_PATH];   /* UTF-8 (utf8.manifest): up to 3 bytes a letter */
 volatile LONG g_crashing;              /* gs_gl.c: closing the window does not end the game while a report is made */
@@ -73,7 +73,9 @@ static DWORD WINAPI dump_thread(void *arg) {
     }
     InterlockedExchange(&dump_job.mod_done, 1);
     if (!crash_md) return 0;
-    HANDLE f = CreateFileA(crash_dump, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    /* written as <dump>.part and given its name only when complete: a dump cut off by the 10 s limit (the box
+       closed, the process ended) never looks like a finished one (Codex) */
+    HANDLE f = CreateFileA(crash_part, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (f == INVALID_HANDLE_VALUE) return 0;
     /* MINIDUMP_EXCEPTION_INFORMATION is packed to 4 (dbghelp.h) */
 #pragma pack(push, 4)
@@ -81,7 +83,8 @@ static DWORD WINAPI dump_thread(void *arg) {
 #pragma pack(pop)
     BOOL ok = crash_md(GetCurrentProcess(), GetCurrentProcessId(), f, 0 /* MiniDumpNormal */, &mei, NULL, NULL);
     CloseHandle(f);
-    if (!ok) DeleteFileA(crash_dump);
+    if (ok) ok = MoveFileExA(crash_part, crash_dump, MOVEFILE_REPLACE_EXISTING);
+    if (!ok) DeleteFileA(crash_part);
     InterlockedExchange(&dump_job.ok, ok ? 1 : 0);
     return 0;
 }
@@ -106,7 +109,7 @@ static LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep) {
               er->ExceptionCode, er->ExceptionAddress, (unsigned long long)off, GetCurrentThreadId(), (unsigned long long)g_frame, GW(31));
     if (er->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && er->NumberParameters >= 2) {
         ULONG_PTR kind = er->ExceptionInformation[0];
-        crash_out(t, "CRASH: %s address %p\r\n", kind == 0 ? "reading" : kind == 1 ? "writing" : "executing", (void *)er->ExceptionInformation[1]);
+        texted &= crash_out(t, "CRASH: %s address %p\r\n", kind == 0 ? "reading" : kind == 1 ? "writing" : "executing", (void *)er->ExceptionInformation[1]);
     }
     /* the module lookup and the small dump on a helper thread (as Microsoft advises: not from the crashed
        thread), at most 10 s. dbghelp was loaded from System32 at start-up (never one from the game folder). */
@@ -115,9 +118,9 @@ static LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep) {
     HANDLE th = CreateThread(NULL, 0, dump_thread, NULL, 0, NULL);
     DWORD wr = th ? WaitForSingleObject(th, 10000) : WAIT_FAILED;
     if (th) CloseHandle(th);
-    if (dump_job.mod_done) crash_out(t, "CRASH: module %s+%llx\r\n", dump_job.mod, (unsigned long long)dump_job.off);
+    if (dump_job.mod_done) texted &= crash_out(t, "CRASH: module %s+%llx\r\n", dump_job.mod, (unsigned long long)dump_job.off);
     int dumped = wr == WAIT_OBJECT_0 && dump_job.ok;
-    crash_out(t, "CRASH: %s\r\n", dumped ? "minidump written" : wr == WAIT_TIMEOUT ? "minidump not finished within 10 s"
+    texted &= crash_out(t, "CRASH: %s\r\n", dumped ? "minidump written" : wr == WAIT_TIMEOUT ? "minidump not finished within 10 s"
                                                                  : "no minidump could be written");
     texted = texted && t != INVALID_HANDLE_VALUE;   /* the essentials written whole: else no report (a full disk) */
     if (t != INVALID_HANDLE_VALUE) { CloseHandle(t); if (!texted) DeleteFileA(crash_txt); }
@@ -181,6 +184,7 @@ static void crash_install(void) {       /* in the game folder */
         snprintf(crash_txt, sizeof crash_txt, "%s\\mh2_crash.txt", crash_dir);
         snprintf(crash_dump, sizeof crash_dump, "%s\\mh2_crash.dmp", crash_dir);
     }
+    snprintf(crash_part, sizeof crash_part, "%s.part", crash_dump);
     HMODULE dh = LoadLibraryExA("dbghelp.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
     crash_md = dh ? (minidump_fn)(void *)GetProcAddress(dh, "MiniDumpWriteDump") : NULL;
     ULONG room = 128 << 10; SetThreadStackGuarantee(&room);   /* so a stack overflow on this thread (the EE) can be reported */

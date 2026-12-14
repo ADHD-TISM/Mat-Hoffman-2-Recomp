@@ -295,6 +295,9 @@ static DWORD WINAPI watch_program(LPVOID p) {
     if (!w) { watch_say("gs: no window yet: the game ends\n"); TerminateProcess(GetCurrentProcess(), 1); }
     PostMessageA(w, WM_CLOSE, 0, 0);
     Sleep(WATCH_WAIT_MS);
+    /* a crash report in progress (main.c) ends the game itself when its box is closed: not cut off here (Codex) */
+    extern volatile LONG g_crashing;
+    while (g_crashing) Sleep(1000);
     watch_say("gs: the game did not close within 10 s: it was ended\n");
     TerminateProcess(GetCurrentProcess(), 1);
     return 0;
