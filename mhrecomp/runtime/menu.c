@@ -86,7 +86,7 @@ static const char *const about[] = {
     "mingw-w64 runtime: ZPL 2.1 (parts public domain)",
     "LLVM compiler-rt: Apache 2.0 with LLVM Exceptions",
     "",
-    "Full licence texts: mhrecomp\\THIRD_PARTY_LICENSES.md",
+    "Licences and their texts: mhrecomp\\THIRD_PARTY_LICENSES.md",
     "in the game's install folder (next to the game folder).",
 };
 static int copylog_state;      /* Copy log row: 0 not used yet, 1 copied, -1 no log file, -2 could not copy, -3 empty */

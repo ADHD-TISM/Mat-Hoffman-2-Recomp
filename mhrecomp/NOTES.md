@@ -754,8 +754,8 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
 ## About page (2026-12-14)
 - Pause menu > Game > About: the version (MH2_VERSION, "developer build" without it), this program's MIT
   licence, "no game data", and the third-party parts with their licences (SDL 3 zlib, FSR 1 MIT, mingw-w64 ZPL
-  2.1, LLVM compiler-rt Apache 2.0 with LLVM Exceptions), pointing to mhrecomp\THIRD_PARTY_LICENSES.md for the
-  full texts. Enter/Cross or Esc/Circle goes back to the rows. Keep this list in step with THIRD_PARTY_LICENSES.md.
+  2.1, LLVM compiler-rt Apache 2.0 with LLVM Exceptions), pointing to mhrecomp\THIRD_PARTY_LICENSES.md (the list,
+  with the texts or the main text of each: Codex). Enter/Cross or Esc/Circle goes back to the rows. Keep this list in step with THIRD_PARTY_LICENSES.md.
 - Checked: window screenshot of the page; MENU_TEST up, up, ok, back, down, back logs "about", "about closed",
   "closed".
 
