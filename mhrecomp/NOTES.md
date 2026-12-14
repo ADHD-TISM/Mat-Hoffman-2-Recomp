@@ -754,3 +754,13 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   full texts. Enter/Cross or Esc/Circle goes back to the rows. Keep this list in step with THIRD_PARTY_LICENSES.md.
 - Checked: window screenshot of the page; MENU_TEST up, up, ok, back, down, back logs "about", "about closed",
   "closed".
+
+## F12 screenshot (2026-12-14)
+- gs_gl.c, from BMX 2 (8318f43, Windows part): F12 (no repeat while held; the "not when a key binding uses it"
+  check is kept, though mh2.ini cannot name F-keys yet) is read at the next present, after the picture and before the menu overlay and the swap (glReadPixels:
+  a one-frame hitch). A thread of its own writes a PNG (stored deflate blocks, own CRC-32 and Adler-32; 1280x960
+  is 3.7 MB, 3440x1440 about 15 MB) as screenshots\mh2_<stamp>.<pid>.part in the game folder, then publishes it
+  under the first free mh2_<stamp>[_n].png (MoveFileExA, never replacing). One writer at a time; extra presses
+  are logged as skipped; exit waits up to 5 s.
+- Checked: two F12 presses (posted WM_KEYDOWN) in a window gave two 1280x960 PNGs; Python decodes them, the
+  CRCs match, no .part left; with the pause menu open the shot has no menu.

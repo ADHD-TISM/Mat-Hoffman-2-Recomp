@@ -141,10 +141,15 @@ static void set_fullscreen(HWND h, int on) {
 }
 
 int menu_on_key(WPARAM vk, LPARAM l); int menu_save_pending(void);
+int gsgl_screenshot_key_free(void); void gsgl_request_screenshot(void);   /* F12 screenshots, below */
 static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
     case WM_KEYDOWN:
         if (w == VK_F11) { set_fullscreen(h, !is_full); return 0; }
+        if (w == VK_F12 && gsgl_screenshot_key_free()) {   /* a held key does not repeat the shot */
+            if (!(l & (1 << 30))) gsgl_request_screenshot();
+            return 0;
+        }
         if (menu_on_key(w, l)) return 0;   /* Esc opens the in-game menu; while open it takes the keys */
         break;
     case WM_SYSKEYDOWN: if (w == VK_RETURN && (l & (1 << 29))) { set_fullscreen(h, !is_full); return 0; } break;
@@ -1661,6 +1666,123 @@ static void apply_scale(int s) {
     S = s; ast(&S_pub, s);
 }
 
+/* ---- screenshots: F12 (unless an mh2.ini key binding uses it) saves the window's picture at output resolution,
+ * without the pause menu, as screenshots\mh2_<date>_<time>.png in the game folder (BMX 2's code, Windows part).
+ * The graphics thread reads the pixels at the next present; a thread of its own writes the PNG (stored deflate
+ * blocks: no compression library; 3440x1440 is about 15 MB) as a .part file, then publishes it under the first
+ * free name without replacing anything. One writer at a time: a request meanwhile is skipped and logged. Exit
+ * waits for it, 5 s at most. */
+#include <direct.h>   /* _mkdir */
+#include <time.h>
+static volatile int shot_request, shot_writers;
+/* F12 is not one of the player's key bindings (mh2.ini cannot name F-keys yet, so today always 1; kept for when
+   it can) */
+int gsgl_screenshot_key_free(void) {
+    for (int k = 0; k < CFG_NKEYS; k++) if (g_cfg.keys[k][0] == VK_F12 || g_cfg.keys[k][1] == VK_F12) return 0;
+    return 1;
+}
+void gsgl_request_screenshot(void) { __atomic_fetch_add(&shot_request, 1, __ATOMIC_ACQ_REL); }   /* presses, counted */
+static u32 png_crc_tab[256];
+static u32 png_crc(u32 c, const u8 *p, size_t n) {
+    if (!png_crc_tab[1]) for (u32 i = 0; i < 256; i++) { u32 v = i; for (int k = 0; k < 8; k++) v = v & 1 ? 0xedb88320u ^ (v >> 1) : v >> 1; png_crc_tab[i] = v; }
+    c = ~c; while (n--) c = png_crc_tab[(c ^ *p++) & 0xff] ^ (c >> 8);
+    return ~c;
+}
+static void be32(u8 *p, u32 v) { p[0] = (u8)(v >> 24); p[1] = (u8)(v >> 16); p[2] = (u8)(v >> 8); p[3] = (u8)v; }
+static int png_chunk(FILE *f, const char *type, const u8 *data, size_t n) {   /* 1 = written */
+    u8 hd[8]; be32(hd, (u32)n); memcpy(hd + 4, type, 4);
+    u32 c = png_crc(0, hd + 4, 4); c = png_crc(c, data, n);
+    u8 tl[4]; be32(tl, c);
+    return fwrite(hd, 1, 8, f) == 8 && (!n || fwrite(data, 1, n, f) == n) && fwrite(tl, 1, 4, f) == 4;
+}
+typedef struct { u32 *pix; int w, h; } shot_job;
+static DWORD WINAPI shot_thread(void *arg) {
+    shot_job *j = arg; int w = j->w, h = j->h, ok = 0;
+    size_t row = 1 + (size_t)w * 3, raw = row * (size_t)h, nb = (raw + 65534) / 65535;
+    size_t idat = 2 + raw + 5 * nb + 4;      /* zlib header, stored blocks (5-byte headers), Adler-32 */
+    u8 *z = idat <= 0x7fffffffu ? malloc(idat) : NULL;   /* one IDAT chunk: PNG chunks hold 2^31-1 bytes at most */
+    char name[160];
+    if (z) {
+        size_t o = 0; z[o++] = 0x78; z[o++] = 0x01;
+        u32 a = 1, b = 0; size_t left = raw, y = 0, x = 0;   /* stream position: row y, byte x within it */
+        while (left) {
+            u32 n = left > 65535 ? 65535 : (u32)left; left -= n;
+            z[o++] = left ? 0 : 1; z[o++] = (u8)n; z[o++] = (u8)(n >> 8); z[o++] = (u8)~n; z[o++] = (u8)(~n >> 8);
+            for (u32 i = 0; i < n; i++) {
+                u8 v;
+                if (x == 0) v = 0;              /* filter: none */
+                else {                          /* GL rows are bottom-up; PNG rows top-down; RGBA -> RGB */
+                    size_t px = (x - 1) / 3; int ch = (int)((x - 1) % 3);
+                    v = (u8)(j->pix[(size_t)(h - 1 - (int)y) * w + px] >> (8 * ch));
+                }
+                z[o++] = v; a = (a + v) % 65521; b = (b + a) % 65521;
+                if (++x == row) { x = 0; y++; }
+            }
+        }
+        be32(z + o, (b << 16) | a); o += 4;
+        time_t t = time(NULL); struct tm lt; char stamp[32];
+        localtime_s(&lt, &t);
+        strftime(stamp, sizeof stamp, "%Y%m%d_%H%M%S", &lt);
+        _mkdir("screenshots");
+        /* written as screenshots\mh2_<stamp>.<pid>.part (exclusive create: never shared with another writer or
+           another copy of the game), then published under the first free mh2_<stamp>[_n].png without replacing
+           anything; a write cut short (exit) leaves only the .part file */
+        char part[176];
+        snprintf(part, sizeof part, "screenshots\\mh2_%s.%lu.part", stamp, (unsigned long)GetCurrentProcessId());
+        FILE *f = fopen(part, "wbx");
+        if (f) {
+            static const u8 sig[8] = { 137, 'P', 'N', 'G', 13, 10, 26, 10 };
+            u8 ihdr[13]; be32(ihdr, (u32)w); be32(ihdr + 4, (u32)h);
+            ihdr[8] = 8; ihdr[9] = 2; ihdr[10] = ihdr[11] = ihdr[12] = 0;   /* 8-bit RGB, no interlace */
+            ok = fwrite(sig, 1, 8, f) == 8 && png_chunk(f, "IHDR", ihdr, 13) && png_chunk(f, "IDAT", z, o)
+                 && png_chunk(f, "IEND", NULL, 0);
+            ok = fclose(f) == 0 && ok;
+            int published = 0;
+            for (int k = 1; ok && k < 100 && !published; k++) {   /* the same second: _2, _3 ... */
+                if (k == 1) snprintf(name, sizeof name, "screenshots\\mh2_%s.png", stamp);
+                else snprintf(name, sizeof name, "screenshots\\mh2_%s_%d.png", stamp, k);
+                if (MoveFileExA(part, name, 0)) published = 1;   /* no MOVEFILE_REPLACE_EXISTING */
+                else if (GetLastError() != ERROR_ALREADY_EXISTS && GetLastError() != ERROR_FILE_EXISTS) break;
+            }
+            ok = ok && published;
+            if (!ok) remove(part);
+        }
+    }
+    if (ok) LOG("screenshot: %s (%dx%d)\n", name, w, h);
+    else LOG("screenshot: could not be saved (disk full, or the game folder is read only?)\n");
+    free(z); free(j->pix); free(j);
+    __atomic_fetch_sub(&shot_writers, 1, __ATOMIC_ACQ_REL);
+    return 0;
+}
+/* exit (menu Exit, window close, Alt+F4, end of game): a screenshot being written is finished first, 5 s at most */
+static void shot_wait_at_exit(void) {
+    for (int i = 0; i < 500 && __atomic_load_n(&shot_writers, __ATOMIC_ACQUIRE) > 0; i++) Sleep(10);
+}
+/* graphics thread, before the menu overlay and the swap. glReadPixels waits for the frame and copies it (a hitch
+   of that one frame: a screenshot is a rare, deliberate act); one writer at a time keeps the memory to one
+   picture and its PNG (about 220 MB at 7680x4320) */
+static void take_screenshot(int cw, int ch) {
+    static int hooked;
+    if (!hooked) { hooked = 1; atexit(shot_wait_at_exit); }
+    if (__atomic_fetch_add(&shot_writers, 1, __ATOMIC_ACQ_REL) >= 1) {
+        __atomic_fetch_sub(&shot_writers, 1, __ATOMIC_ACQ_REL);
+        LOG("screenshot: skipped (the last one is still being saved)\n");
+        return;
+    }
+    shot_job *j = malloc(sizeof *j);
+    u32 *pix = malloc((size_t)cw * ch * 4);
+    if (j && pix) {
+        glPixelStorei(GL_PACK_ALIGNMENT, 4);
+        glReadPixels(0, 0, cw, ch, GL_RGBA, GL_UNSIGNED_BYTE, pix);
+        j->pix = pix; j->w = cw; j->h = ch;
+        HANDLE t = CreateThread(NULL, 0, shot_thread, j, 0, NULL);
+        if (t) { CloseHandle(t); return; }
+    }
+    LOG("screenshot: could not be taken (out of memory)\n");
+    free(j); free(pix);
+    __atomic_fetch_sub(&shot_writers, 1, __ATOMIC_ACQ_REL);
+}
+
 /* the in-game menu over the picture (menu.c draws the bitmap) */
 void menu_size(int *w, int *h); void menu_render(u32 *pix); int menu_version(void);
 int menu_test_levels_visible(void);
@@ -1855,6 +1977,12 @@ static void present_rect_(u32 fbp, u32 fbw, u32 psm, u32 dbx, u32 dby, u32 w, u3
         }
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    }
+    if (__atomic_load_n(&shot_request, __ATOMIC_ACQUIRE)) {   /* F12: the picture as shown, before the menu overlay */
+        int presses = __atomic_exchange_n(&shot_request, 0, __ATOMIC_ACQ_REL);
+        if (presses > 1) LOG("screenshot: %d more presses before this frame skipped\n", presses - 1);
+        if (presses > 0 && cw > 0 && ch > 0) take_screenshot(cw, ch);
+        else if (presses > 0) LOG("screenshot: skipped (the window has no picture area: minimised?)\n");
     }
     { extern volatile int g_menu_visible; if (g_menu_visible || menu_test_levels_visible()) menu_overlay(cw, ch); }   /* in-game menu (menu.c) */
     {   /* GS_SHOT_WINDOW=1: with GS_SHOT, also save the presented window (debugging the present filter) */
