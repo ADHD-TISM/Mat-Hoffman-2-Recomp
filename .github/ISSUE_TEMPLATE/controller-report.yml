@@ -1,0 +1,83 @@
+name: Controller report
+description: Tell us how your gamepad works in Mat Hoffman's Pro BMX 2, good or bad.
+title: "Controller: "
+labels: ["controller"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing. One report per pad. Reports that a pad works are just as useful as reports that it does not.
+        If the game was started from Steam and the pad acts wrong, first turn off Steam Input for the game (Properties > Controller) and try again.
+  - type: input
+    id: model
+    attributes:
+      label: Pad model
+      description: Name as on the box or in Windows' settings.
+      placeholder: "DualSense (PS5), DualShock 4 (PS4), Xbox Series, 8BitDo Pro 2, ..."
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connection
+      options:
+        - USB cable
+        - Bluetooth
+        - Wireless adapter (dongle)
+    validations:
+      required: true
+  - type: dropdown
+    id: steam
+    attributes:
+      label: Started from Steam?
+      options:
+        - "No"
+        - "Yes, with Steam Input on"
+        - "Yes, with Steam Input off"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Game version
+      description: The release you installed, as shown in RecompLauncher or on the release page.
+      placeholder: "v0.1.3"
+    validations:
+      required: true
+  - type: dropdown
+    id: works
+    attributes:
+      label: Do the buttons and sticks work?
+      options:
+        - "Yes: every button and both sticks"
+        - "Partly: some are wrong"
+        - "No: the game does not react to the pad"
+    validations:
+      required: true
+  - type: dropdown
+    id: vibration
+    attributes:
+      label: Vibration
+      description: Needs Vibration On in the game's own options and in the launcher's settings (Gamepad vibration).
+      options:
+        - "Works"
+        - "Does not work"
+        - "My pad has no vibration"
+        - "Not tried"
+    validations:
+      required: true
+  - type: textarea
+    id: worked
+    attributes:
+      label: What worked
+      description: For example menus, riding, tricks, vibration, the pause menu (Select+Start), unplugging and plugging the pad back in, a second player.
+    validations:
+      required: true
+  - type: textarea
+    id: failed
+    attributes:
+      label: What did not work
+      description: Which buttons, sticks or vibration acted wrong, and what happened instead. Write "nothing" if all worked.
+      placeholder: "Circle acts as Cross; the right stick does nothing; no vibration."
+    validations:
+      required: true
