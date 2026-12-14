@@ -91,7 +91,7 @@ is player 2; any mix of pads works. Pads can be plugged in and out while
 playing. If a pad acts wrong when the game is started from Steam, turn off
 Steam Input for the game. **F11** or **Alt+Enter** toggles fullscreen.
 **F12** saves a screenshot at the window's size, without the pause menu, as
-`game\screenshots\mh2_<date>_<time>.png`. Started from Steam, Steam's own
+`game\screenshots\mh2_<date>_<time>.png` (`_2`, `_3` ... for more in the same second). Started from Steam, Steam's own
 screenshot (also F12 by default) may be taken too.
 
 In the game: press Start once to skip the intro movie, and Start again at the

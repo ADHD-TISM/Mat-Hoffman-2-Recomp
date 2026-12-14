@@ -768,6 +768,9 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   are logged as skipped; exit waits up to 5 s.
 - Checked: two F12 presses (posted WM_KEYDOWN) in a window gave two 1280x960 PNGs; Python decodes them, the
   CRCs match, no .part left; with the pause menu open the shot has no menu.
+- Codex review: a window that changed size (or was minimised) between the size check and the read gives no shot
+  (logged). Known: an F12 and a window close in the same message pump can exit before the next present takes
+  the shot.
 
 ## Monitor picker (2026-12-14)
 - From BMX 2 (f69c8b3, Windows part). mh2.ini `monitor` = auto (default: the old rule, the last 3440x1440

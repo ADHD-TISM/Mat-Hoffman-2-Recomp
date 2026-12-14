@@ -1817,6 +1817,11 @@ static void take_screenshot(int cw, int ch) {
     if (j && pix) {
         glPixelStorei(GL_PACK_ALIGNMENT, 4);
         glReadPixels(0, 0, cw, ch, GL_RGBA, GL_UNSIGNED_BYTE, pix);
+        /* the window resized or minimised meanwhile: the read may hold undefined pixels, so no shot (Codex) */
+        RECT rc; if (!GetClientRect(wnd, &rc) || rc.right != cw || rc.bottom != ch || IsIconic(wnd)) {
+            LOG("screenshot: skipped (the window changed size while it was taken)\n");
+            free(j); free(pix); __atomic_fetch_sub(&shot_writers, 1, __ATOMIC_ACQ_REL); return;
+        }
         j->pix = pix; j->w = cw; j->h = ch;
         HANDLE t = CreateThread(NULL, 0, shot_thread, j, 0, NULL);
         if (t) { CloseHandle(t); return; }
