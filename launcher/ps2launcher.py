@@ -825,6 +825,26 @@ def compile_resources(P, env):
     return out
 
 
+def record_build_tag(P, C):
+    """The project version the built exe is a build of (MH2_VERSION for the game's log and title); none for a
+    developer's own copy. Called when a build ends and when one finds the game up to date (build_key then matches
+    the installed project's sources, so the exe is a build of that version: Claude review)."""
+    tag = C.get("tag")
+    C.set("build_tag", None if is_working_copy(P) or not isinstance(tag, str) else tag)
+
+
+def version_env(env, var, C):
+    """env for the game with var = the built version, or without var when there is none (an inherited value must
+    not label a build it does not belong to)."""
+    btag = C.get("build_tag")
+    if isinstance(btag, str) and btag:
+        return dict(env or os.environ, **{var: btag})
+    if var in (env or os.environ):
+        env = dict(env or os.environ)
+        env.pop(var)
+    return env
+
+
 def place_runtime_files(P, log):
     """Files the game loads from its own folder (game.json "runtime_files", paths under the project, e.g. SDL3.dll for
     PlayStation and Switch pads): copied next to the exe when missing or different. Best effort: a file in use (the
@@ -852,6 +872,7 @@ def compile_game(P, C, log, progress=None):
         raise Fail("the build tools are not downloaded yet (download)")
     if built_ok(P, C):
         place_runtime_files(P, log)
+        record_build_tag(P, C)
         log("game is up to date")
         return
     bk = build_key(P)
@@ -918,6 +939,7 @@ def compile_game(P, C, log, progress=None):
     # cleared before the exe is replaced: a build that fails after that must not leave the old record (a watch the
     # new exe may lack) with it; set again only when the whole build is done (Codex)
     C.set("build_watch", None)
+    C.set("build_tag", None)       # the version the exe is built from: set again only when this build is done
     os.makedirs(P.game, exist_ok=True)
     tmp = P.exe + ".new"
     rsp = os.path.join(P.obj, "link.rsp")
@@ -938,6 +960,9 @@ def compile_game(P, C, log, progress=None):
     os.replace(elf + ".new", elf)
     place_runtime_files(P, log)       # before build_key: RecompLauncher may start the game right after
     C.set("build_watch", source_watches(src))      # before build_key: play trusts it for this build
+    # the project version this exe was built from (not the installed one, which an update or a failed build can
+    # move ahead of it); none for a developer's own copy (Claude review)
+    record_build_tag(P, C)
     C.set("build_key", bk)
     log("game built: %s" % P.exe)
 
@@ -1019,6 +1044,8 @@ def play(P, C, log, wait=False, extra=()):
     # RecompLauncher ends: from source, or packed one-folder (a one-file program runs under a separate starter).
     watched = wait and watches(C) and not (FROZEN and not one_folder())
     env = dict(os.environ, **{GAME["watch_env"]: str(os.getpid())}) if watched else None
+    if GAME.get("version_env"):   # the version the exe was built from, for the game's log and window title
+        env = version_env(env, GAME["version_env"], C)
     logf = open(logpath, "w")       # what the game prints, for when something goes wrong
     try:
         proc = subprocess.Popen(args, cwd=P.game, stdout=logf, stderr=subprocess.STDOUT, creationflags=NO_WINDOW,
@@ -1164,6 +1191,7 @@ def prepare(P, C, accept, log):
         say(0.2, "Getting project version %s" % release_tag())
         install_project(P, C, log, want=release_tag())
     if generated_ok(P, C, disc) and built_ok(P, C):
+        record_build_tag(P, C)
         say(1, "Already built")
         return 0
     say(0.25, "Translating the game's code from your disc")

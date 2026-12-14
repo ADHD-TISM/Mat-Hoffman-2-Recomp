@@ -418,6 +418,7 @@ def install_project(P, C, log, force=False, update=False):
         if not all(os.path.isfile(os.path.join(tmp, n)) for n in PROJECT_FILES):
             raise Fail("the downloaded project looks wrong (files missing)")
         open(os.path.join(tmp, MARKER), "w").close()
+        C.set("tag", None)      # until the new one is in place: a stop in between must not pass the old tag
         replace_dir(tmp, P.project)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -785,6 +786,26 @@ def built_ok(P, C):
         return False
 
 
+def record_build_tag(P, C):
+    """The project version the built exe is a build of (MH2_VERSION for the game's log and title); none for a
+    developer's own copy. Called when a build ends and when one finds the game up to date (build_key then matches
+    the installed project's sources, so the exe is a build of that version: Claude review)."""
+    tag = C.get("tag")
+    C.set("build_tag", None if is_working_copy(P) or not isinstance(tag, str) else tag)
+
+
+def version_env(env, var, C):
+    """env for the game with var = the built version, or without var when there is none (an inherited value must
+    not label a build it does not belong to)."""
+    btag = C.get("build_tag")
+    if isinstance(btag, str) and btag:
+        return dict(env or os.environ, **{var: btag})
+    if var in (env or os.environ):
+        env = dict(env or os.environ)
+        env.pop(var)
+    return env
+
+
 # SDL3.dll (zlib licence, mhrecomp/third_party/sdl3): read by the game for PlayStation, Switch and other pads
 RUNTIME_FILES = [os.path.join("third_party", "sdl3", "SDL3.dll")]
 
@@ -813,6 +834,7 @@ def compile_game(P, C, log, progress=None):
         raise Fail("the build tools are not downloaded yet (Update tab)")
     if built_ok(P, C):
         place_runtime_files(P, log)
+        record_build_tag(P, C)
         log("game is up to date")
         return
     src, hdr = _sources(P)
@@ -884,6 +906,7 @@ def compile_game(P, C, log, progress=None):
         with os.fdopen(fd, "wb") as out, open(os.path.join(P.discfiles, GAME_EXE), "rb") as srcf:
             shutil.copyfileobj(srcf, out, 1 << 20)
         C.set("build_key", None)    # not a finished build until the last step below
+        C.set("build_tag", None)    # the version the exe is built from: set with build_key
         tmp = P.exe + ".new"
         rsp = os.path.join(P.obj, "link.rsp")
         write_rsp(rsp, objs)
@@ -904,6 +927,9 @@ def compile_game(P, C, log, progress=None):
         with open(P.ini, "w", encoding="utf-8", newline="\n") as f:
             f.write(default_ini_text())
     place_runtime_files(P, log)
+    # the project version this exe was built from (an Update can install a newer one before the next Build); none
+    # for a developer's own copy (Claude review)
+    record_build_tag(P, C)
     C.set("build_key", build_key(P))
     log("game built: %s" % P.exe)
 
@@ -1080,15 +1106,17 @@ def play(P, C, log):
         log("note: the project changed since the game was built (or the last build failed): Build to update it")
     logpath = os.path.join(P.game, "mh2.log")
     console = C.get("debug_console", False)
+    # the project version, for the game's log and window title (an older game ignores it)
+    env = version_env(None, "MH2_VERSION", C)
     if console:
-        proc = subprocess.Popen(args, cwd=P.game, creationflags=NEW_CONSOLE)
+        proc = subprocess.Popen(args, cwd=P.game, creationflags=NEW_CONSOLE, env=env)
     else:
         try:    # the last run's log stays as mh2.prev.log: a crash report is still there after the next Play
             os.replace(logpath, os.path.join(P.game, "mh2.prev.log"))
         except OSError:
             pass
         logf = open(logpath, "w")    # what the game prints, for when something goes wrong
-        proc = subprocess.Popen(args, cwd=P.game, creationflags=NO_WINDOW, stdout=logf, stderr=subprocess.STDOUT)
+        proc = subprocess.Popen(args, cwd=P.game, creationflags=NO_WINDOW, stdout=logf, stderr=subprocess.STDOUT, env=env)
         logf.close()
     log("started the game (its messages go to %s)" % ("its console window" if console else logpath))
 
@@ -1101,7 +1129,8 @@ def play(P, C, log):
             if console:   # the messages went to the console; mh2.log is from an earlier run
                 raise OSError
             with open(logpath, encoding="utf-8", errors="replace") as f:
-                lines = [ln.strip() for ln in f if ln.strip() and "runs recompiled" not in ln]
+                lines = [ln.strip() for ln in f if ln.strip() and "runs recompiled" not in ln
+                         and not ln.startswith("Mat Hoffman's Pro BMX 2 recomp,")]
             last = next((ln for ln in reversed(lines) if "unknown address" in ln or "fell off" in ln), lines[-1] if lines else "")
             last = next((ln for ln in lines if ln.startswith("CRASH: exception")), last)
         except OSError:

@@ -16,6 +16,7 @@
  "ini": "mh2.ini",
  "log": "mh2.log",
  "watch_env": "MH2_WATCH_PID",
+ "version_env": "MH2_VERSION",
  "iop_modules": [
   [
    "PS2SOUND.IRX",

@@ -724,3 +724,15 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   menu and launchers say "Default (about 25%)", and the help says 30 % or more for a drifting stick.
 - Checked: ini values 20, 99 (clamped to 50), abc (the earlier value kept, logged), default, 0; MENU_TEST right x2 saves 10;
   axis_dz ends (0, 255) and edges (127, 129) in a scratch test. Not checked with a real stick (no pad here).
+
+## Version in the log and the window title (2026-12-14)
+- Both launchers start the game with MH2_VERSION = the project tag the exe was built from (build_tag, recorded
+  when a build ends or finds the game up to date; ps2launcher.py: game.json "version_env"; mh2launcher.py:
+  always). Not the installed tag: an Update or a failed build can move that ahead of the exe. A developer's own
+  copy gets none (an inherited MH2_VERSION is removed). main.c reads it once at start-up (printable ASCII, 32
+  characters at most, else ignored), logs "Mat Hoffman's Pro BMX 2 recomp, v0.1.3" as the first line, and the
+  window title reads "Mat Hoffman's Pro BMX 2 (v0.1.3)". Without it: "developer build (no usable MH2_VERSION)"
+  and the old title. An environment variable, not an argument: an older mh2.exe would take an unknown argument
+  as its disc folder.
+- Checked: title and log line with v0.1.3; 32 characters kept, 40 ignored; a control character ignored; no
+  variable. Claude review, 2 rounds (Codex was at its limit).

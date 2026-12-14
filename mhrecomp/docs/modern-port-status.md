@@ -35,7 +35,7 @@ and a search of `runtime/` and `launcher/`. "Not found" means a search did not f
 | 6 | Anti-aliasing | Partial | Supersampling through 3D resolution (area filter over the whole picture) | AA on the 3D layer only; FXAA, SMAA, MSAA |
 | 12 | Audio | Partial | WinMM output thread at 48 kHz stereo, underrun and drift counts; master volume | Music and effects volumes, device picker, latency setting |
 | 13 | Quality-of-life | Partial | `skip_intro = after_first` (default) / always / never, in the menu and both launchers; `intro_seen` in `mh2.ini` after the boot movies, so deleting the file plays them again; Exit in the menu | Screenshot key; fast-forward key |
-| 19 | Packaging and updates | Done | RecompLauncher releases (embedded Python runner, v0.1.2), release zip, UTF-8 manifest, release notes | A version string in the log, the window title and an About page |
+| 19 | Packaging and updates | Done | RecompLauncher releases (embedded Python runner, v0.1.2), release zip, UTF-8 manifest, release notes; the version in the log and the window title (`MH2_VERSION` from both launchers) | An About page |
 | 20 | Linux and Steam Deck | None | — | A Linux build |
 | 29 | Platform integration | None | — | Achievements |
 | 7, 8, 21–28 | ReShade, RT, latency, patch database, textures, localization, mods, photo mode, frame generation, online | None | — | — |

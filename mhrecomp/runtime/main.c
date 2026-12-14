@@ -421,9 +421,21 @@ void check_frame_limit(void) {
     }
 }
 
+char g_version[33];                     /* MH2_VERSION, or "" (gs_gl.c puts it in the window title) */
 int main(int argc, char **argv) {
     setvbuf(stderr, NULL, _IONBF, 0);
     log_open();                             /* before anything is logged */
+    {   /* MH2_VERSION (start-up only): the project version the exe was built from (the launchers), for bug reports. Printable
+           ASCII only, 32 characters at most; without it the build is a developer's own */
+        const char *v = getenv("MH2_VERSION"); int n = 0;
+        for (; v && v[n] && n < (int)sizeof g_version - 1; n++) {
+            if (v[n] < 0x20 || v[n] > 0x7e) { n = 0; break; }
+            g_version[n] = v[n];
+        }
+        if (v && v[n]) n = 0;               /* longer than 32: ignored, not cut (Claude review) */
+        g_version[n] = 0;
+        LOG("Mat Hoffman's Pro BMX 2 recomp, %s\n", g_version[0] ? g_version : "developer build (no usable MH2_VERSION)");
+    }
     const char *disc = ".";
     int gs_scale = 2, scale_given = 0;
     for (int i = 1; i < argc; i++) {

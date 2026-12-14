@@ -273,6 +273,25 @@ def main():
         check("build record True: watched", L.watches(Cw))
         Cw.set("build_watch", None)
         check("record cleared (a build in progress or failed): not watched", not L.watches(Cw))
+        # the built version for the game (MH2_VERSION): from build_tag, never the installed tag
+        Cv = L.Config(os.path.join(tmp, "v.json"))
+        Cv.set("tag", "v9.9.9")
+        os.environ.pop("PS2L_TEST_VER", None)
+        check("no build_tag: no version, env untouched", L.version_env(None, "PS2L_TEST_VER", Cv) is None)
+        Cv.set("build_tag", "v9.9.8")
+        e = L.version_env({"W": "1"}, "PS2L_TEST_VER", Cv)
+        check("build_tag goes in beside the watch variable", e.get("PS2L_TEST_VER") == "v9.9.8" and e.get("W") == "1")
+        Cv.set("build_tag", None)
+        os.environ["PS2L_TEST_VER"] = "inherited"
+        check("an inherited value is removed when there is no build_tag",
+              "PS2L_TEST_VER" not in L.version_env(None, "PS2L_TEST_VER", Cv))
+        os.environ.pop("PS2L_TEST_VER", None)
+        Pv = L.Paths(os.path.join(tmp, "vroot"))
+        L.record_build_tag(Pv, Cv)
+        check("a downloaded project's tag is recorded as built", Cv.get("build_tag") == "v9.9.9")
+        Cv.set("tag", 5)
+        L.record_build_tag(Pv, Cv)
+        check("a tag that is not a string is not recorded", Cv.get("build_tag") is None)
         check("not packed: not one-folder", L.one_folder() is False)
 
         # prepare without downloads on an empty root: exit 10, nothing written but launcher.json

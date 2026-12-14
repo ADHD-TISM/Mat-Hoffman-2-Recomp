@@ -1953,7 +1953,9 @@ int gsgl_init(int show_window, int scale) {
         if (wh > mh) { ww = ww * mh / wh; wh = mh; }
         x = mon_rect.left + (mw - ww) / 2; y = mon_rect.top + (mh - wh) / 2;
     }
-    wnd = CreateWindowA("mh2recomp", "Mat Hoffman's Pro BMX 2", WS_OVERLAPPEDWINDOW | (shown ? WS_VISIBLE : 0),
+    extern char g_version[33];
+    char title[96]; snprintf(title, sizeof title, g_version[0] ? "Mat Hoffman's Pro BMX 2 (%s)" : "Mat Hoffman's Pro BMX 2", g_version);
+    wnd = CreateWindowA("mh2recomp", title, WS_OVERLAPPEDWINDOW | (shown ? WS_VISIBLE : 0),
                         x, y, ww, wh, NULL, NULL, wc.hInstance, NULL);
     if (!wnd) return 0;
     if (shown && g_cfg.fullscreen) set_fullscreen(wnd, 1);
