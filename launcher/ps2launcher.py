@@ -825,10 +825,33 @@ def compile_resources(P, env):
     return out
 
 
+def place_runtime_files(P, log):
+    """Files the game loads from its own folder (game.json "runtime_files", paths under the project, e.g. SDL3.dll for
+    PlayStation and Switch pads): copied next to the exe when missing or different. Best effort: a file in use (the
+    game running) or a missing one is logged and the game still starts (it falls back, e.g. to XInput pads)."""
+    for rel in GAME.get("runtime_files", []):
+        src = os.path.join(P.project, *rel.split("/"))
+        dst = os.path.join(P.game, os.path.basename(src))
+        try:
+            if os.path.isfile(dst) and file_bytes(dst) == file_bytes(src):
+                continue
+            os.makedirs(P.game, exist_ok=True)
+            shutil.copyfile(src, dst + ".new")
+            os.replace(dst + ".new", dst)
+            log("%s placed next to the game" % os.path.basename(src))
+        except OSError as e:
+            log("%s could not be placed next to the game (%s)" % (os.path.basename(src), e))
+            try:
+                os.remove(dst + ".new")
+            except OSError:
+                pass
+
+
 def compile_game(P, C, log, progress=None):
     if not toolchain_ok(P):
         raise Fail("the build tools are not downloaded yet (download)")
     if built_ok(P, C):
+        place_runtime_files(P, log)
         log("game is up to date")
         return
     bk = build_key(P)
@@ -913,6 +936,7 @@ def compile_game(P, C, log, progress=None):
     elf = os.path.join(P.game, GAME["elf"])
     shutil.copyfile(os.path.join(P.discfiles, GAME["elf"]), elf + ".new")
     os.replace(elf + ".new", elf)
+    place_runtime_files(P, log)       # before build_key: RecompLauncher may start the game right after
     C.set("build_watch", source_watches(src))      # before build_key: play trusts it for this build
     C.set("build_key", bk)
     log("game built: %s" % P.exe)
@@ -987,6 +1011,7 @@ def play(P, C, log, wait=False, extra=()):
     if not os.path.isfile(P.ini):   # deleted since the build: the defaults again, so the game can save into it
         with open(P.ini, "w", encoding="utf-8", newline="\n") as f:
             f.write(default_ini_text())
+    place_runtime_files(P, log)       # an install from before they existed, or one deleted by hand
     args = [P.exe, "--image", os.path.abspath(resolve_image(disc))] + list(extra) + [P.game]
     logpath = _rotate_logs(P)
     # A game built with a watch (game.json "watch_env", e.g. WRC_WATCH_PID) watches this process and closes itself

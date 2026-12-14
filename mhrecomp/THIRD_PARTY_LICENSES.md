@@ -10,6 +10,7 @@ program, or that its source is based on, with its licence.
 | LLVM compiler-rt builtins | llvm-mingw 20261104 | linked into `mh2.exe` | Apache 2.0 with LLVM Exceptions |
 | AMD FidelityFX Super Resolution 1 (algorithm) | FSR 1.0 | `runtime/gs_gl.c`, `filter = fsr` | MIT |
 | Sharp-bilinear (method) | - | `runtime/gs_gl.c`, `filter = sharp` | no code copied |
+| SDL (Simple DirectMedia Layer) | 3.4.20, official Windows x64 build | `third_party/sdl3/SDL3.dll`, copied next to `mh2.exe`; loaded at run time for gamepads (`runtime/sdlpad_win.c`) | zlib |
 
 Not part of the program:
 
@@ -19,6 +20,7 @@ Not part of the program:
 - Release zips carry the launcher's own `THIRD_PARTY_NOTICES.txt` (the embedded Python's licence).
 - `winpthreads` is not linked (the runtime uses Windows threads directly).
 - Windows system libraries (UCRT, OpenGL, XInput, WinMM, GDI) are used from Windows and not shipped.
+- `SDL3.dll` is not linked into `mh2.exe`: it is a separate file next to it, shipped unchanged (see SDL below).
 - No SDK with its own distribution rules (DLSS, XeSS, console SDK headers) is used. ReShade is not bundled.
 
 ## mingw-w64 runtime
@@ -131,3 +133,28 @@ THE SOFTWARE.
 - Used in: `mhrecomp/runtime/gs_gl.c`, the `filter = sharp` shader (`sfs_src`).
 - What: the common sharp-bilinear method (whole-factor nearest enlargement, then one bilinear step), written here from its description.
 - No outside code is copied.
+
+## SDL
+
+- Source: https://www.libsdl.org/ , https://github.com/libsdl-org/SDL (release-3.4.20,
+  SDL3-3.4.20-win32-x64.zip, `SDL3.dll` unchanged; also in `third_party/sdl3/LICENSE.txt`)
+
+```
+Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
+
+This software is provided 'as-is', without any express or implied
+warranty.  In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+```

@@ -21,6 +21,7 @@
 !/mhrecomp/runtime/
 !/mhrecomp/tools/
 !/mhrecomp/gen_vu/
+!/mhrecomp/third_party/
 /mhrecomp/gen_vu/*
 !/mhrecomp/gen_vu/*.pcs
 /mhrecomp/tools/__pycache__/

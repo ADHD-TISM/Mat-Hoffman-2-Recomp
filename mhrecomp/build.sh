@@ -31,4 +31,6 @@ for rc in runtime/*.rc; do
   OBJS="$OBJS $o"
 done
 $CC -g $OBJS -o build/mh2.exe -Wl,--stack,67108864 -lwinmm -lgdi32 -luser32 -lopengl32
+# SDL3.dll (third_party/sdl3, zlib licence) next to the exe: PlayStation, Switch and other pads (sdlpad_win.c)
+cmp -s third_party/sdl3/SDL3.dll build/SDL3.dll 2>/dev/null || cp third_party/sdl3/SDL3.dll build/SDL3.dll
 echo "built build/mh2.exe"

@@ -20,7 +20,8 @@ reads the code from your disc image and builds the game on your PC.
 - Saving and loading on a memory card (road trip and results-screen saves,
   automatic load at start).
 - Music, sound effects and movie sound.
-- Keyboard and Xbox-style gamepads.
+- Keyboard and gamepads: Xbox, DualShock 4, DualSense, Switch Pro and others
+  (through SDL 3), with rumble.
 - Close to 60 fps in real time (a few slow frames).
 
 Most of this was tested with scripted input, plus some hand play.
@@ -80,8 +81,12 @@ the game.
 | Start | Enter |
 | Select | Backspace or Right Shift |
 
-An Xbox-style gamepad works as the PS2 pad (A = Cross, B = Circle,
-X = Square, Y = Triangle). A second gamepad is player 2. **F11** or
+A gamepad works as the PS2 pad: Xbox (A = Cross, B = Circle, X = Square,
+Y = Triangle), DualShock 4 and DualSense (the same buttons; touchpad click =
+Select), Switch Pro and others, read through SDL 3 (`SDL3.dll` next to the
+game). Without SDL3.dll only Xbox-style (XInput) pads work. A second gamepad
+is player 2; any mix of pads works. Pads can be plugged in and out while
+playing. **F11** or
 **Alt+Enter** toggles fullscreen.
 
 In the game: press Start once to skip the intro movie, and Start again at the

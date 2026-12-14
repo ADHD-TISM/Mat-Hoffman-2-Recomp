@@ -1,6 +1,6 @@
 {
  "comment": "Game profile for ps2launcher.py (the generic PS2 recomp launcher, shared with WRC) and mkmanifest.py (writes recomplauncher.json). Everything game-specific lives here.",
- "launcher_version": "1",
+ "launcher_version": "2",
  "name": "Mat Hoffman's Pro BMX 2",
  "program": "Mat Hoffman Pro BMX 2",
  "runner": "python",
@@ -10,6 +10,9 @@
  "repo": "ADHD-TISM/Mat-Hoffman-2-Recomp",
  "project_dir": "mhrecomp",
  "exe": "mh2.exe",
+ "runtime_files": [
+  "third_party/sdl3/SDL3.dll"
+ ],
  "ini": "mh2.ini",
  "log": "mh2.log",
  "watch_env": "MH2_WATCH_PID",
@@ -98,7 +101,7 @@
   [
    "gamepad",
    "1",
-   "1 = use Xbox-style (XInput) gamepads as well as the keyboard"
+   "1 = use gamepads (Xbox, PlayStation, Switch and others) as well as the keyboard"
   ],
   [
    "rumble",
@@ -386,7 +389,7 @@
     "id": "gamepad",
     "label": "Gamepad",
     "group": "Controls",
-    "help": "Xbox-style (XInput) gamepads. The keyboard always works too.",
+    "help": "Xbox, PlayStation, Switch and other gamepads. The keyboard always works too.",
     "choices": [
      {
       "label": "On",

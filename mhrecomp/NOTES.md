@@ -676,3 +676,33 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   window picture 3413 px wide at 1440 (64:27); widescreen off: 1x reference byte-exact.
 - Not done: culling at the new edges (nothing seen missing on the route), HUD (stretched), movies (stretched), 32:9.
   Note: a different widescreen setting changes emulated timing, so scripted routes diverge after a while.
+
+## Gamepads through SDL 3 (2026-12-13)
+- runtime/sdlpad_win.c + sdlpad.h: BMX 2's SDL3 pad layer (by way of WRC, with its stick-centre fix). SDL3.dll
+  (official 3.4.20 x64, the file BMX 2 and WRC use, SHA-256 66844f10...) is in third_party/sdl3 with its zlib
+  LICENSE.txt; build.sh copies it to build/, both launchers to game/ (ps2launcher.py place_runtime_files, from
+  game.json "runtime_files"; mh2launcher.py the same), at build, at "up to date" and before Play. The release
+  zip itself has no SDL3.dll: the setup step's project download (mhrecomp/) carries it.
+- pad.c: xi_load tries SDL first (log "pad: gamepads read through SDL 3.4.20"), else the XInput DLLs (log "SDL
+  not used (why)"). PAD_SDL=0 (tests) skips SDL. pad_vsync pumps SDL every vblank; pad_menu_buttons pumps it while
+  the pause menu is open. With SDL every pad, Xbox ones too, is read through SDL in XInput's layout. A pad plugged
+  in while the game runs takes the lowest free slot (player 1 = slot 0, player 2 = slot 1 with pad2 = gamepad2),
+  with any mix of Xbox, DualShock 4, DualSense, Switch Pro. Pads already connected at start are numbered in SDL's
+  enumeration order, which goes by driver (Xbox pads and PlayStation pads can come in either order), not by when
+  they were plugged in. If they come out swapped: unplug both while the game runs, plug in player 1's pad and wait
+  about 2 seconds (the log says "is gamepad 1"), then plug in player 2's. SDL's removals are handled before its additions in one pump, so a replacement takes the freed slot. Rumble goes through SDL_RumbleGamepad with the same values as
+  XInput (large 0-255, small on/off). Touchpad click = Select (XInput's Back bit: touchpad + Start also opens the
+  pause menu, as Back + Start). The menu reads the same raw buttons, so it works with SDL pads. MH2 has no pad
+  remapping (only keyboard keys in mh2.ini), so nothing to cover there.
+- Codex review fixes: connect/disconnect events are never flushed (one queued after the read waits for the next
+  pump); a pad that SDL reports gone frees its slot, and a freed slot opens any connected pad not open yet; a new
+  pad in a slot (plat_sdlpad_gen) drops pad.c's rumble cache; a held nonzero rumble is sent again every 30 s of
+  real time through SDL (SDL ends a rumble after about 65 s); SDL and the rumble state are only touched on the EE
+  thread (an exit() on the graphics worker skips the motor stop and the SDL shutdown); launcher versions 5 (mh2launcher.py) and 2 (game.json), so the
+  standalone launcher's update installs the SDL3.dll copy step.
+- Checked: no pad attached, SDL on and off: the game boots and rides (Session route, Oklahoma City).
+- Timing (WRC once ran at half speed with SDL on; not seen here): real time, window on the Dell, 9000 frames of
+  the Session route (PAD_SCRIPT, Start 1700/1900/2500, down 2750, X 2950-4500, up from 4700), runs interleaved.
+  Frames over 17 ms of 8940: SDL on 2, 1, 1; SDL off 2, 3, 0. None over 50 ms in any run.
+- Not checked (no pad here): a real DualShock 4 / DualSense / Switch pad, rumble on one, touchpad, plugging in and
+  out during play, two pads of different kinds.

@@ -15,11 +15,17 @@
  *   +0x72 currentTask (1 = info ready)
  *
  * Port 0 slot 0 (player 1) is a DualShock 2 fed from the keyboard (window
- * focused) and the first XInput controller. Port 1 slot 0 (player 2) is the
- * second XInput controller (mh2.ini pad2 = gamepad2, the default), or the
- * first one (pad2 = gamepad1: then player 1 is the keyboard alone), or off
- * (pad2 = off). Player 2 reads as plugged in only while that controller is
- * connected. Multitap slots 1-3 read as disconnected.
+ * focused) and the first gamepad. Port 1 slot 0 (player 2) is the second
+ * gamepad (mh2.ini pad2 = gamepad2, the default), or the first one (pad2 =
+ * gamepad1: then player 1 is the keyboard alone), or off (pad2 = off). Player 2
+ * reads as plugged in only while that controller is connected. Multitap slots
+ * 1-3 read as disconnected.
+ *
+ * Gamepads: with SDL3.dll next to the exe (sdlpad_win.c) every pad SDL knows
+ * (Xbox, DualShock 4, DualSense, Switch Pro, DirectInput) is read through SDL
+ * in XInput's layout; any mix works. A pad connected during play takes the lowest
+ * free slot; pads already there at start come in SDL's order (by driver).
+ * Without it (or with PAD_SDL=0, for tests) XInput itself: Xbox-style pads only.
  *
  * PAD_SCRIPT (player 1) and PAD2_SCRIPT (player 2, which then reads as
  * plugged in) = "frame:buttons[,frame:buttons...]" press buttons from a frame
@@ -30,6 +36,7 @@
 #include "rt.h"
 #include "config.h"
 #include "iop.h"
+#include "sdlpad.h"
 #include <windows.h>
 #include <stdlib.h>
 
@@ -53,10 +60,8 @@ static u32 act_buf[2];                  /* IOP address per port (slot 0), 0 = no
 static u8 act_align[2][6] = { { 0, 1, 0xff, 0xff, 0xff, 0xff }, { 0, 1, 0xff, 0xff, 0xff, 0xff } };
 
 /* ---- host input ------------------------------------------------------------ */
-typedef struct { WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; } xi_gamepad;
-typedef struct { DWORD packet; xi_gamepad g; } xi_state;
+/* XInput's layout: XInput itself, or SDL's gamepads read in it (sdlpad.h) */
 static DWORD (WINAPI *xi_get)(DWORD, xi_state *);
-typedef struct { WORD left, right; } xi_vibration;     /* left = low-frequency (large) motor */
 static DWORD (WINAPI *xi_set)(DWORD, xi_vibration *);
 static int xi_tried;
 static void xi_load(void);
@@ -66,19 +71,39 @@ static void xi_load(void);
 static u16 rumble_now[4];               /* last motor values sent per XInput slot: large << 8 | small */
 #define RUMBLE_UNKNOWN 0xffff           /* not delivered: the game never makes it (small is 0/1) */
 static int xi_present[4];               /* the slot's last reads found a pad */
+static u64 rumble_retry[4];             /* a send failed (no pad): next try at this frame */
 static int xi_read(DWORD idx, xi_state *x) {
-    static u64 retry_at[4]; static int misses[4];
+    static u64 retry_at[4]; static int misses[4]; static unsigned gen[4];
     if (!xi_tried) xi_load();
     if (!xi_get || idx > 3 || g_frame < retry_at[idx]) return 0;
-    if (xi_get(idx, x) == 0) { misses[idx] = 0; xi_present[idx] = 1; return 1; }
+    if (xi_get(idx, x) == 0) {
+        /* SDL opened another pad in this slot (one went and one came between two reads): what the old pad
+           was sent means nothing for it, so the current motor values go out again (Codex) */
+        unsigned g = plat_sdlpad_gen(idx);
+        if (g != gen[idx]) { gen[idx] = g; rumble_now[idx] = RUMBLE_UNKNOWN; rumble_retry[idx] = 0; }
+        misses[idx] = 0; xi_present[idx] = 1; return 1;
+    }
     /* a connected pad that misses one read (a wireless blip) is retried next frame;
        only after 3 misses in a row is the slot treated as empty */
     if (++misses[idx] >= 3) { retry_at[idx] = g_frame + 60; rumble_now[idx] = RUMBLE_UNKNOWN; xi_present[idx] = 0; }   /* resend vibration on replug */
     return 0;
 }
 
+static DWORD pad_thread;                /* the EE thread: the only one that reads pads and sends rumble */
 static void xi_load(void) {
-    xi_tried = 1;
+    xi_tried = 1; pad_thread = GetCurrentThreadId();
+    /* SDL3.dll next to the exe first (every kind of pad), else XInput (Xbox-style pads only). Loaded also
+       with gamepad = 0: the menu can still read a pad. PAD_SDL=0 (tests: SDL on/off timing) skips SDL. */
+    char why[128];
+    const char *e = getenv("PAD_SDL");
+    if (e && *e == '0') snprintf(why, sizeof why, "PAD_SDL=0");
+    else if (plat_sdlpad_open(why, sizeof why)) {
+        xi_get = (DWORD (WINAPI *)(DWORD, xi_state *))plat_xinput_get;   /* one convention on x86-64 */
+        xi_set = (DWORD (WINAPI *)(DWORD, xi_vibration *))plat_xinput_set;
+        LOG("pad: gamepads read through %s\n", why);
+        return;
+    }
+    LOG("pad: SDL not used (%s): Xbox-style (XInput) pads only\n", why);
     const char *dlls[] = { "xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll" };
     for (int i = 0; i < 3 && !xi_get; i++) {
         HMODULE m = LoadLibraryA(dlls[i]);
@@ -96,9 +121,12 @@ static int player_slot(int port) {
     return g_cfg.pad2 == 0 ? -1 : g_cfg.pad2 == 2 ? 0 : 1;
 }
 
-static u64 rumble_retry[4];             /* a send failed (no pad): next try at this frame */
+static ULONGLONG rumble_sent_ms[4];     /* GetTickCount64 of the last delivered value */
 static void rumble_send(int idx, u16 v) {
-    if (idx < 0 || idx > 3 || rumble_now[idx] == v || g_frame < rumble_retry[idx]) return;
+    if (idx < 0 || idx > 3 || g_frame < rumble_retry[idx]) return;
+    /* an unchanged value is not sent again; except a held nonzero one through SDL, which stops a rumble after
+       about 65 s by itself: it is sent again every 30 s of real time while the game holds it, at any frame rate (Codex) */
+    if (rumble_now[idx] == v && !(v && v != RUMBLE_UNKNOWN && plat_sdlpad_on() && GetTickCount64() - rumble_sent_ms[idx] >= 30000)) return;
     if (xi_set && !xi_present[idx]) return;   /* no pad there: sent when one is read again */
     if (g_log_pad) LOG("pad: rumble slot %d large %u small %u at frame %llu\n", idx, v >> 8, (v & 0xff) != 0, (unsigned long long)g_frame);
     if (!xi_set) { rumble_now[idx] = v; return; }
@@ -106,20 +134,21 @@ static void rumble_send(int idx, u16 v) {
     /* only a delivered value is remembered; a failed one (no pad, a wireless
        blip) leaves the slot unknown, so the next value, a stop included, is
        retried once a second until it gets through */
-    if (xi_set((DWORD)idx, &vib) == 0) rumble_now[idx] = v;
+    if (xi_set((DWORD)idx, &vib) == 0) { rumble_now[idx] = v; rumble_sent_ms[idx] = GetTickCount64(); }
     else { rumble_now[idx] = RUMBLE_UNKNOWN; rumble_retry[idx] = g_frame + 60; }
 }
 static void rumble_stop_all(void) {
     for (int i = 0; i < 4; i++) if (rumble_now[i]) { rumble_retry[i] = 0; rumble_send(i, 0); }
 }
 
-/* menu.c: the raw XInput buttons of the first two pads (the menu reads them even
+/* menu.c: the raw buttons (XInput's layout, SDL pads too) of the first two pads (the menu reads them even
    with gamepad = 0 while it is open, so a pad can always leave it), and a stop
    for the motors while the game is paused */
 int pad_menu_buttons(void) {
     extern volatile int g_menu_open;
     if (!xi_tried) xi_load();
     if (!xi_get) return 0;
+    if (g_menu_open) plat_sdlpad_pump();     /* paused: no vblank pumps SDL (no-op without SDL) */
     int slot[2] = { -1, -1 };
     if (g_cfg.gamepad) { slot[0] = player_slot(0); slot[1] = player_slot(1); }
     else if (g_menu_open) slot[0] = 0;
@@ -140,6 +169,9 @@ int pad_menu_buttons(void) {
     return b;
 }
 void pad_rumble_stop(void) { rumble_stop_all(); }
+/* at exit: only on the EE thread. An exit() on another thread (a fatal error in the graphics worker) leaves the
+   rumble state alone: the EE thread may be using it (Codex) */
+static void rumble_stop_at_exit(void) { if (GetCurrentThreadId() == pad_thread) rumble_stop_all(); }
 
 /* newest motor values the game DMA'd for a port: large << 8 | small (0 = off) */
 static u16 rumble_read(int port) {
@@ -353,6 +385,8 @@ static void write_frame(int port, int slot, const pad_in *in, int plugged) {
 
 void pad_vsync(void) {
     static u16 last[2]; static int was[2] = { -1, -1 };
+    if (!xi_tried) xi_load();
+    plat_sdlpad_pump();      /* SDL's pads: new states, connects and disconnects (no-op without SDL) */
     for (int p = 0; p < 2; p++) {
         pad_in in;
         int plugged = read_host(p, &in);
@@ -364,7 +398,7 @@ void pad_vsync(void) {
     {   /* vibration (mh2.ini rumble = 0 turns it off) */
         static int hooked; static u64 test_at;
         if (!hooked) {
-            hooked = 1; atexit(rumble_stop_all);
+            hooked = 1; atexit(rumble_stop_at_exit);
             const char *e = getenv("PAD_RUMBLE_TEST");   /* debug: frame to call the game's vibrate fn */
             if (e) test_at = strtoull(e, 0, 10);
         }

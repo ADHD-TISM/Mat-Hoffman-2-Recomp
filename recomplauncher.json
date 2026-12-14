@@ -353,7 +353,7 @@
       "id": "gamepad",
       "label": "Gamepad",
       "group": "Controls",
-      "help": "Xbox-style (XInput) gamepads. The keyboard always works too.",
+      "help": "Xbox, PlayStation, Switch and other gamepads. The keyboard always works too.",
       "choices": [
         {
           "label": "On",

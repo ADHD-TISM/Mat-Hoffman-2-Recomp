@@ -40,7 +40,7 @@ from concurrent.futures import ThreadPoolExecutor
 # The project's online home (GitHub "owner/name"). Empty while it is not published:
 # the launcher then uses the mhrecomp folder next to it and Update says so.
 REPO = "ADHD-TISM/Mat-Hoffman-2-Recomp"
-LAUNCHER_VERSION = "4"
+LAUNCHER_VERSION = "5"
 
 GAME_NAME = "Mat Hoffman's Pro BMX 2"
 DISC_DIR = GAME_NAME        # the folder next to the launcher where people put their disc image
@@ -785,10 +785,34 @@ def built_ok(P, C):
         return False
 
 
+# SDL3.dll (zlib licence, mhrecomp/third_party/sdl3): read by the game for PlayStation, Switch and other pads
+RUNTIME_FILES = [os.path.join("third_party", "sdl3", "SDL3.dll")]
+
+
+def place_runtime_files(P, log):
+    """Copy RUNTIME_FILES next to the exe when missing or different. Best effort: the game falls back to XInput."""
+    for rel in RUNTIME_FILES:
+        src, dst = os.path.join(P.project, rel), os.path.join(P.game, os.path.basename(rel))
+        try:
+            if os.path.isfile(dst) and file_bytes(dst) == file_bytes(src):
+                continue
+            os.makedirs(P.game, exist_ok=True)
+            shutil.copyfile(src, dst + ".new")
+            os.replace(dst + ".new", dst)
+            log("%s placed next to the game" % os.path.basename(rel))
+        except OSError as e:
+            log("%s could not be placed next to the game (%s)" % (os.path.basename(rel), e))
+            try:
+                os.remove(dst + ".new")
+            except OSError:
+                pass
+
+
 def compile_game(P, C, log, progress=None):
     if not toolchain_ok(P):
         raise Fail("the build tools are not downloaded yet (Update tab)")
     if built_ok(P, C):
+        place_runtime_files(P, log)
         log("game is up to date")
         return
     src, hdr = _sources(P)
@@ -879,6 +903,7 @@ def compile_game(P, C, log, progress=None):
     if not os.path.isfile(P.ini):
         with open(P.ini, "w", encoding="utf-8", newline="\n") as f:
             f.write(default_ini_text())
+    place_runtime_files(P, log)
     C.set("build_key", build_key(P))
     log("game built: %s" % P.exe)
 
@@ -902,8 +927,8 @@ B01 = ["0", "1"]
 SETTINGS = [
     ("frame_limit", "Gameplay", "Run at console speed (60 fps)", "bool", B01, "1",
      "1 = the console's speed, 0 = as fast as the PC can go (for testing)"),
-    ("gamepad", "Gameplay", "Use an Xbox-style gamepad", "bool", B01, "1",
-     "1 = use XInput gamepads (A = cross, B = circle, X = square, Y = triangle) for player 1 and the Player 2 pad setting; 0 = keyboard only"),
+    ("gamepad", "Gameplay", "Use a gamepad", "bool", B01, "1",
+     "1 = use gamepads (Xbox: A = cross, B = circle, X = square, Y = triangle; PlayStation, Switch and others through SDL 3) for player 1 and the Player 2 pad setting; 0 = keyboard only"),
     ("rumble", "Gameplay", "Gamepad vibration", "bool", B01, "1",
      "1 = the gamepad vibrates when the game asks for it (also needs Vibration: On in the game's Options > Controller)"),
     ("pad2", "Gameplay", "Player 2 pad", "choice", ["gamepad2", "gamepad1", "off"], "gamepad2",
@@ -1043,6 +1068,7 @@ def play(P, C, log):
         with open(P.ini, "w", encoding="utf-8", newline="\n") as f:
             f.write(default_ini_text())
     check_disc(C, disc)
+    place_runtime_files(P, log)
     args = [P.exe, "--image", os.path.abspath(image)]
     for f, _ in DEBUG_FLAGS:
         if f in C.get("debug_flags", []):
@@ -1301,7 +1327,7 @@ def gui(root_dir, notice=None):
                     command=set_close).pack(anchor="w", pady=(8, 0))
     ttk.Label(p, style="Muted.TLabel", wraplength=680,
               text="Keyboard: arrows = d-pad, W A S D = left stick, K / space = cross, L = circle, J = square, "
-                   "I = triangle, Q / E = L1 / R1, 1 / 3 = L2 / R2, Enter = start. An Xbox-style gamepad works too. "
+                   "I = triangle, Q / E = L1 / R1, 1 / 3 = L2 / R2, Enter = start. A gamepad (Xbox, PlayStation, Switch) works too. "
                    "F11 or Alt+Enter = fullscreen.").pack(anchor="w", pady=(10, 0))
     upd_note = ttk.Label(p, text="", style="Warn.TLabel")
     upd_note.pack(anchor="w", pady=8)
