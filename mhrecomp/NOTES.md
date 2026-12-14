@@ -787,6 +787,10 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
 - Checked on this PC (Dell AW3418DW, primary LC49G95T): auto and "Dell AW3418DW" -> Dell; primary and "lc49" ->
   LC49G95T; "nothing" and "Dell AW3418DW#2" -> LC49G95T with the log line; menu right x3 from Auto saved
   "LC49G95T"; Undo after a change brought "aw34" back and saved nothing.
+- Known (Codex, as in BMX 2): a name saved by the menu that is no longer connected falls back to a substring
+  match, so "Panel" with only "Panel Pro" connected opens on "Panel Pro", not on the primary; a monitor really
+  named "Panel#2" next to two "Panel"s shares that key; a window_size wider than the chosen monitor can overlap
+  its neighbour, and fullscreen then follows the larger overlap.
 
 ## Crash reports (2026-12-14)
 - main.c crash_filter, BMX 2's crash report rules (81377ee) on MH2's layout (files next to the run's log, the
