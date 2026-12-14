@@ -959,6 +959,9 @@ SETTINGS = [
      "1 = the gamepad vibrates when the game asks for it (also needs Vibration: On in the game's Options > Controller)"),
     ("deadzone", "Gameplay", "Stick dead zone", "choice", ["default", "5", "10", "15", "20", "25", "30", "35", "40"], "default",
      "How far a stick must move before the game sees it: default (XInput's own values, about 25%) or a percent of the travel. If a worn stick drifts, use 30 or more"),
+    ("log_level", "Debug", "Log detail", "choice", ["normal", "verbose"], "normal",
+     "normal = the usual log (mh2.log); verbose = also memory-card, pad and frame-timing lines for a bug report "
+     "(usually a few MB an hour: set it back to normal afterwards)"),
     ("pad2", "Gameplay", "Player 2 pad", "choice", ["gamepad2", "gamepad1", "off"], "gamepad2",
      "Player 2 (Multiplayer): gamepad2 = second gamepad, gamepad1 = first gamepad (player 1 uses the keyboard), off. Needs gamepads on"),
     ("skip_intro", "Gameplay", "Skip intro movies", "choice", ["after_first", "always", "never"], "after_first",

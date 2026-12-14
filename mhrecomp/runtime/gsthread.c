@@ -259,7 +259,7 @@ static void do_present(const cmd_t *c, const u8 *data) {
     gs_present_from((const u64 *)data); __atomic_fetch_add(&presents_done, 1, __ATOMIC_ACQ_REL);
     ring_signal_space(&r1);                       /* the EE may be waiting for frames */
     extern int g_log_frames;
-    if (g_log_frames) {
+    if (g_log_frames >= 2) {   /* --log-frames: every present over 3 ms (most of them with vsync); not log_level verbose */
         LARGE_INTEGER t1, fq; QueryPerformanceCounter(&t1); QueryPerformanceFrequency(&fq);
         s64 q = (s64)(((u64)c->b << 32) | c->a);
         double wait = (double)(t0.QuadPart - q) * 1000.0 / fq.QuadPart, took = (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / fq.QuadPart;

@@ -147,6 +147,10 @@ that backup.
   stacks), so look before you post them.
 - **The game closes without a message:** `game\mh2.log` holds the game's own
   messages. Attach its last lines to an issue.
+- **For a detailed bug report:** set **Log detail** to Verbose in the launcher's
+  settings (`log_level = verbose` in `game\mh2.ini`), play until the problem
+  shows, then use **Copy log**. Verbose adds memory card, gamepad and
+  frame-timing lines (usually a few MB an hour); set it back to Normal afterwards.
 
 ## Building from source (developers)
 

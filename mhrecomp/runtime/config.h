@@ -29,6 +29,7 @@ typedef struct {
     int stretch;            /* 1 = fill the window instead of 4:3 */
     char monitor[64];       /* mh2.ini monitor: "" = auto (the old rule), "primary", or part of a monitor's name */
     int filter;             /* FILTER_*: how the picture reaches the window (gs_gl.c present_rect_) */
+    int log_verbose;        /* mh2.ini log_level: 0 normal, 1 verbose (memory card, pads, frame timing; main.c) */
     int hud_snap;           /* 1 = above 1x, flat 2D triangles showing a texel or more per 1x pixel sample as at 1x (gs_gl.c u_snap) */
     int frame_limit;        /* 0 = run as fast as possible */
     int vsync;              /* 1 = present in step with a 60/120 Hz display (gs_gl.c choose_vsync) */

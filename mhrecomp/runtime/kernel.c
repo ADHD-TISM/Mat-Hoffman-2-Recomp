@@ -190,7 +190,8 @@ static void frame_stat(double ms) {
 int g_pace_restart;   /* menu.c: the game was paused; the next frame is not timed */
 static void pace(void) {
     static LARGE_INTEGER done; static int have;
-    if (g_pace_restart) { g_pace_restart = 0; have = 0; }
+    int restarted = 0;   /* after a pause: the time since the last frame is not a pace gap either */
+    if (g_pace_restart) { g_pace_restart = 0; have = 0; restarted = 1; }
     extern int gsgl_vsync_paced(void); extern double gsgl_swap_wait_ms(void);
     LARGE_INTEGER now; QueryPerformanceCounter(&now);
     int vs = gsgl_vsync_paced();
@@ -216,7 +217,7 @@ static void pace(void) {
     } else perf_last = now;                         /* far behind (load, debugger): start again from now */
     static LARGE_INTEGER prev_done;
     QueryPerformanceCounter(&done);
-    if (g_log_frames && prev_done.QuadPart) {
+    if (g_log_frames && prev_done.QuadPart && !restarted) {
         double ms = (double)(done.QuadPart - prev_done.QuadPart) * 1000.0 / perf_freq.QuadPart;
         if (ms > 20) LOG("frames: pace gap %.1f ms at frame %llu (slept %lu, late by %.1f)\n", ms, (unsigned long long)g_frame,
                          (unsigned long)slept, (double)(now.QuadPart - perf_last.QuadPart) * 1000.0 / perf_freq.QuadPart);

@@ -498,6 +498,7 @@ int main(int argc, char **argv) {
     }
     const char *disc = ".";
     int gs_scale = 2, scale_given = 0;
+    int log_level_cli = -1;   /* --log-level normal|verbose */
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--log-sys") && i + 1 < argc) g_log_sys = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--log-io")) g_log_io = 1;
@@ -507,7 +508,11 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--turbo")) { g_turbo = 1; extern int g_turbo_cli; g_turbo_cli = 1; }
         else if (!strcmp(argv[i], "--no-audio")) g_no_audio = 1;
         else if (!strcmp(argv[i], "--log-mc")) { extern int g_log_mc; g_log_mc = 1; }
-        else if (!strcmp(argv[i], "--log-frames")) { extern int g_log_frames; g_log_frames = 1; }
+        else if (!strcmp(argv[i], "--log-frames")) { extern int g_log_frames; g_log_frames = 2; }   /* 2: every present too */
+        else if (!strcmp(argv[i], "--log-level")) {   /* normal | verbose: wins over mh2.ini log_level */
+            if (i + 1 < argc && (!strcmp(argv[i + 1], "normal") || !strcmp(argv[i + 1], "verbose"))) log_level_cli = !strcmp(argv[++i], "verbose");
+            else { LOG("--log-level needs normal or verbose\n"); return 2; }
+        }
         else if (!strcmp(argv[i], "--log-spu") && i + 1 < argc) g_log_spu = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--log-pad")) { extern int g_log_pad; g_log_pad = 1; }
         else if (!strcmp(argv[i], "--no-window")) show_window = 0;
@@ -542,6 +547,17 @@ int main(int argc, char **argv) {
         return 8;
     }
     config_load("mh2.ini");
+    {   /* log level (BMX 2's): verbose adds the memory-card calls, pad changes and the frame-timing lines over their
+         * thresholds (slow frames, pace and present gaps) a bug report needs; --log-frames (2) also logs every
+         * present. Normal leaves the --log-* switches as given. */
+        int verbose = log_level_cli >= 0 ? log_level_cli : g_cfg.log_verbose;
+        if (verbose) {
+            extern int g_log_mc, g_log_pad, g_log_frames;
+            g_log_mc = g_log_pad = 1;
+            if (g_log_frames < 1) g_log_frames = 1;
+        }
+        LOG("log: level %s\n", verbose ? "verbose" : "normal");
+    }
     if (g_cfg.scale && !scale_given) gs_scale = g_cfg.scale;
     if (!g_cfg.frame_limit) g_turbo = 1;
     hw_init();

@@ -161,6 +161,13 @@ static void set(const char *k, char *v, int line) {
         else bad(line, k, v);
     }
     else if (!_stricmp(k, "fullscreen")) set_bool(&g_cfg.fullscreen, k, v, line);
+    else if (!_stricmp(k, "log_level")) {   /* normal | verbose (main.c turns on the card, pad and frame logs) */
+        if (!_stricmp(v, "verbose")) g_cfg.log_verbose = 1;
+        else {
+            g_cfg.log_verbose = 0;
+            if (_stricmp(v, "normal")) LOG("mh2.ini line %d: log_level \"%s\" read as normal (normal or verbose)\n", line, v);
+        }
+    }
     else if (!_stricmp(k, "monitor")) {   /* auto (or empty) | primary | part of a monitor's name (gs_gl.c) */
         if (!_stricmp(v, "auto")) g_cfg.monitor[0] = 0;
         else snprintf(g_cfg.monitor, sizeof g_cfg.monitor, "%s", v);

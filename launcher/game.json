@@ -118,6 +118,11 @@
    "pad2",
    "gamepad2",
    "Player 2 (Multiplayer): gamepad2 = the second gamepad, gamepad1 = the first (player 1 then uses the keyboard), off"
+  ],
+  [
+   "log_level",
+   "normal",
+   "Log detail: normal, or verbose (also memory card, gamepad and frame-timing lines, for a bug report)"
   ]
  ],
  "manifest": {
@@ -666,6 +671,29 @@
      "key_rstick_down": "num2",
      "key_rstick_left": "num4",
      "key_rstick_right": "num6"
+    }
+   },
+   {
+    "id": "log_level",
+    "label": "Log detail",
+    "group": "Game",
+    "help": "Verbose adds memory card, gamepad and frame-timing lines to the game's log, for a bug report (usually a few MB an hour). Set it back to Normal afterwards.",
+    "choices": [
+     {
+      "label": "Normal",
+      "set": {
+       "log_level": "normal"
+      }
+     },
+     {
+      "label": "Verbose",
+      "set": {
+       "log_level": "verbose"
+      }
+     }
+    ],
+    "defaults": {
+     "log_level": "normal"
     }
    }
   ],

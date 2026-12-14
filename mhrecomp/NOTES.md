@@ -794,3 +794,15 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   not named; the box's buffers are static and it names the faulting module (a DLL) when known. Known, as in
   BMX 2: the helper thread is created in the filter, so a crash while the loader lock is held gets no dump or
   module line (the text report is already written).
+
+## Log levels (2026-12-14)
+- From BMX 2 (06cdc41). mh2.ini `log_level` = normal | verbose (an unknown value reads as normal, logged);
+  `--log-level normal|verbose` wins (any other value stops with a message). Verbose turns on the memory-card
+  calls (--log-mc), pad changes (--log-pad) and the frame-timing lines over their thresholds (slow frames, pace
+  and present gaps; graphics thread busy and GPU time only with GS_FRAME_TIMES too); "log: level ..." at start. --log-frames now means level 2:
+  only it logs every present (gsthread.c). The first frame after the pause menu is not a "pace gap" (kernel.c).
+  Launchers: RecompLauncher "Log detail" (Game group), the old launcher's Debug tab; ini default normal.
+- Checked (turbo, 2500 frames): verbose ini -> 392 mc lines, pad lines; normal and "junk" (logged) -> normal;
+  verbose ini with --log-level normal -> normal; --log-level loud -> stops with the message. Launcher tests pass.
+  Size not measured on a ride: boot gave 27 KB against 7.4 KB normal (164 card info calls, 2 lines each); a save
+  screen polling the card, or a PC missing 60 fps, could reach about 9 MB an hour. The docs say "usually a few MB".
