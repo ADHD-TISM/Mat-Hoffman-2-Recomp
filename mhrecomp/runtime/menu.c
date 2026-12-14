@@ -1,4 +1,4 @@
-/* In-game menu: Esc (keyboard) or Back+Start (gamepad) pauses the game and
+/* In-game menu: Esc (keyboard) or Select+Start (gamepad; Back+Start on an Xbox pad) pauses the game and
  * shows settings and Exit over the picture.
  *
  * The menu runs on the EE thread at a vblank (menu_vsync, from kernel.c): the
@@ -7,7 +7,8 @@
  * the graphics thread) draws it from menu_render(), a bitmap drawn with GDI.
  * Settings apply at once; the ones changed here are written to mh2.ini when
  * the menu closes (config_save). Keys come from the window (menu_on_key, in
- * the window procedure on this thread), pad buttons are polled. */
+ * the window procedure on this thread), pad buttons are polled. Pad buttons are named as on a PlayStation
+ * pad (Cross, Circle, Select) whatever pad is attached; keys keep their key names. */
 #include "rt.h"
 #include "config.h"
 #include <windows.h>
@@ -261,7 +262,7 @@ void menu_render(u32 *pix) {
         }
         SelectObject(mdc, f_small);
         RECT fr = { 32, all.bottom - 56, w - 32, all.bottom - 16 };
-        DrawTextA(mdc, "D-pad: choose    X: ride    Triangle: back", -1, &fr,
+        DrawTextA(mdc, "D-pad: choose    Cross: ride    Triangle: back", -1, &fr,
                   DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     } else {
         DrawTextA(mdc, "Paused", -1, &t, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -288,8 +289,8 @@ void menu_render(u32 *pix) {
             }
         }
         SelectObject(mdc, f_small); SetTextColor(mdc, RGB(150, 155, 165));
-        RECT fr = { 32, h - 56, w - 32, h - 16 };
-        DrawTextA(mdc, "Up/Down: choose    Left/Right: change    Enter/A: select    Esc/B: resume", -1, &fr,
+        RECT fr = { 16, h - 56, w - 16, h - 16 };   /* the hint is 673 px wide in Segoe UI 20 */
+        DrawTextA(mdc, "Up/Down: choose   Left/Right: change   Enter/Cross: select   Esc/Circle: resume", -1, &fr,
                   DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     }
     DeleteObject(bg); DeleteObject(hi);
