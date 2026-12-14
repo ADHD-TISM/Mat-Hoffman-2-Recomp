@@ -1,7 +1,7 @@
 /* The log. Every LOG line goes to stderr (the launchers keep it as mh2.log in the game folder) and to this
  * run's own file, %LOCALAPPDATA%\MatHoffman2Recomp\logs\mh2-<date>-<time>-<pid>.log (MH2_LOG_DIR=<folder>
- * for tests). The newest 10 runs are kept; a crash puts its minidump and a copy of mh2.ini next to the run's
- * log (main.c crash_filter). The user's profile folder is written as %USERPROFILE% in both, so a log can be
+ * for tests). The newest 10 runs are kept; a crash puts its report (-crash.txt), minidump (-crash.dmp) and a copy
+ * of mh2.ini (-mh2.ini) next to the run's log (main.c crash_filter). The user's profile folder is written as %USERPROFILE% in both, so a log can be
  * shared without the user's name. */
 #include "rt.h"
 #include <windows.h>
@@ -28,7 +28,7 @@ static int run_name(const char *s) {
     return d > 0 && d <= 10 && !strcmp(s, ".log");   /* a pid fits in 10 digits */
 }
 
-/* keep the newest 9 earlier runs (this one makes 10): their .log, -crash.dmp and -mh2.ini */
+/* keep the newest 9 earlier runs (this one makes 10): their .log, -crash.txt, -crash.dmp and -mh2.ini */
 static void prune(void) {
     char pat[3 * MAX_PATH + 16]; snprintf(pat, sizeof pat, "%s\\mh2-*.log", dir);
     WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA(pat, &fd);
@@ -48,6 +48,7 @@ static void prune(void) {
             snprintf(p, sizeof p, "%s\\%s.log", dir, s);
             if (DeleteFileA(p)) {   /* fails while that run still has it open: then its crash files stay too */
                 snprintf(p, sizeof p, "%s\\%s-crash.dmp", dir, s); DeleteFileA(p);
+                snprintf(p, sizeof p, "%s\\%s-crash.txt", dir, s); DeleteFileA(p);
                 snprintf(p, sizeof p, "%s\\%s-mh2.ini", dir, s); DeleteFileA(p);
             }
         }

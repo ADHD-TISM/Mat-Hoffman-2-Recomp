@@ -138,10 +138,13 @@ that backup.
 - **A message box says the game called code that was not recompiled:** please
   open an issue with the address from the message and what you were doing.
   The address is also written to `game\missing_entries.txt`.
-- **A message box says the game stopped because of an error:** attach
-  `game\mh2.log` and `game\mh2_crash.dmp` to an issue. Those files can show folder names, with your Windows user name in them, and
-  hold pieces of the game's memory, so look before you post them. After another
-  Play, that log is `game\mh2.1.log` (`mh2.prev.log` with the windowed launcher).
+- **A message box says the game stopped because of an error:** the game saved
+  a crash report on this PC (nothing is sent anywhere): a short `-crash.txt`, a
+  small `-crash.dmp`, the run's log and a copy of `mh2.ini`, in
+  `%LOCALAPPDATA%\MatHoffman2Recomp\logs` (the box names them; the newest 10
+  runs are kept). Reporting is your choice: attach them to an issue. They show
+  folder names, and the `.dmp` holds pieces of the game's memory (thread
+  stacks), so look before you post them.
 - **The game closes without a message:** `game\mh2.log` holds the game's own
   messages. Attach its last lines to an issue.
 

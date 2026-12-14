@@ -32,49 +32,95 @@ static void missing_code(u32 addr, const char *what) {
 }
 
 /* ---- crashes --------------------------------------------------------------------------
- * An unhandled exception (any thread) is logged with where it happened; a minidump and a copy of mh2.ini go
- * next to the run's log (log.c: <stem>-crash.dmp, <stem>-mh2.ini), or the dump to mh2_crash.dmp in the game
- * folder without a log folder; a window run says so in a message box (Ctrl+C there copies its text).
+ * An unhandled exception (any thread) writes a crash report on this PC only (nothing is ever sent anywhere), next
+ * to the run's log (log.c: <stem>-crash.txt, <stem>-crash.dmp, <stem>-mh2.ini; the newest 10 runs are kept), or
+ * mh2_crash.txt / mh2_crash.dmp in the game folder without a log folder:
+ *   the text report first (version, error, address, frame, EE ra; then the faulting module), also in the log;
+ *   a small minidump (MiniDumpNormal: thread stacks and the module list, no heap) and the module
+ *   lookup on a helper thread, waited 10 s at most (a loader or heap lock the crash left held cannot hang it);
+ *   a copy of mh2.ini; then, in a window run, a dialog that names the files, says they hold folder paths and
+ *   pieces of memory, and that reporting is the player's choice (BMX 2's crash reports, 81377ee).
  * CRASH_TEST=<frame> raises an access violation at that frame (to check this path). */
 typedef BOOL (WINAPI *minidump_fn)(HANDLE, DWORD, HANDLE, int, void *, void *, void *);
 /* set by crash_install: the filter takes no CRT stream lock (another thread may have crashed
-   holding it) and loads no DLL (the loader lock) */
+   holding it) and loads no DLL on the crashed thread (the loader lock) */
 static HANDLE crash_log_h = INVALID_HANDLE_VALUE, crash_sess_h = INVALID_HANDLE_VALUE;
-static char crash_dump[3 * MAX_PATH + 128], crash_ini[3 * MAX_PATH + 128];   /* set by crash_install */
+static char crash_txt[3 * MAX_PATH + 128], crash_dump[3 * MAX_PATH + 128], crash_ini[3 * MAX_PATH + 128];   /* set by crash_install */
 static minidump_fn crash_md;
 static char crash_dir[4 * MAX_PATH];   /* UTF-8 (utf8.manifest): up to 3 bytes a letter */
-static void crash_log(const char *fmt, ...) {
+volatile LONG g_crashing;              /* gs_gl.c: closing the window does not end the game while a report is made */
+extern char g_version[33];
+/* to the log (stderr and the run's file) and to t; returns 1 when t got the whole line (or there is no t) */
+static int crash_out(HANDLE t, const char *fmt, ...) {
     char b[512]; va_list ap; va_start(ap, fmt); int n = vsnprintf(b, sizeof b, fmt, ap); va_end(ap);
-    if (n < 0) return;
+    if (n < 0) return 0;
     if (n >= (int)sizeof b) n = (int)sizeof b - 1;
     DWORD w; if (crash_log_h != INVALID_HANDLE_VALUE) WriteFile(crash_log_h, b, (DWORD)n, &w, NULL);
     if (crash_sess_h != INVALID_HANDLE_VALUE) WriteFile(crash_sess_h, b, (DWORD)n, &w, NULL);
+    if (t == INVALID_HANDLE_VALUE) return 1;
+    return WriteFile(t, b, (DWORD)n, &w, NULL) && w == (DWORD)n;
+}
+#define crash_log(...) crash_out(INVALID_HANDLE_VALUE, __VA_ARGS__)
+/* the module lookup and the minidump, on a thread of their own (crash_filter waits for it, 10 s at most) */
+static struct { EXCEPTION_POINTERS *ep; DWORD tid; void *addr; char mod[MAX_PATH]; u64 off; volatile LONG ok, mod_done; } dump_job;
+static DWORD WINAPI dump_thread(void *arg) {
+    (void)arg;
+    HMODULE hm = NULL;   /* the faulting module (takes the loader lock: here, inside the time limit) */
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)dump_job.addr, &hm) && hm) {
+        char m[MAX_PATH] = "?";
+        GetModuleFileNameA(hm, m, sizeof m); dump_job.off = (u64)((uintptr_t)dump_job.addr - (uintptr_t)hm);
+        const char *s = strrchr(m, '\\'); snprintf(dump_job.mod, sizeof dump_job.mod, "%s", s ? s + 1 : m);   /* the file name only */
+    }
+    InterlockedExchange(&dump_job.mod_done, 1);
+    if (!crash_md) return 0;
+    HANDLE f = CreateFileA(crash_dump, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (f == INVALID_HANDLE_VALUE) return 0;
+    /* MINIDUMP_EXCEPTION_INFORMATION is packed to 4 (dbghelp.h) */
+#pragma pack(push, 4)
+    struct { DWORD tid; EXCEPTION_POINTERS *ep; BOOL client; } mei = { dump_job.tid, dump_job.ep, FALSE };
+#pragma pack(pop)
+    BOOL ok = crash_md(GetCurrentProcess(), GetCurrentProcessId(), f, 0 /* MiniDumpNormal */, &mei, NULL, NULL);
+    CloseHandle(f);
+    if (!ok) DeleteFileA(crash_dump);
+    InterlockedExchange(&dump_job.ok, ok ? 1 : 0);
+    return 0;
 }
 static LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep) {
-    static volatile LONG once;
-    if (InterlockedExchange(&once, 1)) Sleep(INFINITE);   /* a second thread crashing meanwhile waits */
+    static volatile DWORD crash_tid;
+    if (InterlockedExchange(&g_crashing, 1)) {
+        /* the same thread faulting again inside its own report (the box's message loop, a broken heap): end now
+           rather than hang; another thread crashing meanwhile waits for the first report (Claude review) */
+        if (GetCurrentThreadId() == crash_tid) TerminateProcess(GetCurrentProcess(), ep->ExceptionRecord->ExceptionCode);
+        Sleep(INFINITE);
+    }
+    crash_tid = GetCurrentThreadId();
     const EXCEPTION_RECORD *er = ep->ExceptionRecord;
     u64 off = (u64)(uintptr_t)er->ExceptionAddress - (u64)(uintptr_t)GetModuleHandleA(NULL);
-    crash_log("CRASH: exception %08lx at %p (exe+%llx) on thread %lu, frame %llu, EE ra %08x\n",
+    /* the text report first: the essentials, even if the dump step later hangs */
+    HANDLE t = CreateFileA(crash_txt, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    SYSTEMTIME st; GetLocalTime(&st);
+    int texted = crash_out(t, "Mat Hoffman's Pro BMX 2 crash report (made on this PC; nothing was sent)\r\n"
+                              "version: %s\r\ntime: %04u-%02u-%02u %02u:%02u:%02u\r\n",
+                           g_version[0] ? g_version : "developer build", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    texted &= crash_out(t, "CRASH: exception %08lx at %p (exe+%llx) on thread %lu, frame %llu, EE ra %08x\r\n",
               er->ExceptionCode, er->ExceptionAddress, (unsigned long long)off, GetCurrentThreadId(), (unsigned long long)g_frame, GW(31));
     if (er->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && er->NumberParameters >= 2) {
         ULONG_PTR kind = er->ExceptionInformation[0];
-        crash_log("CRASH: %s address %p\n", kind == 0 ? "reading" : kind == 1 ? "writing" : "executing", (void *)er->ExceptionInformation[1]);
+        crash_out(t, "CRASH: %s address %p\r\n", kind == 0 ? "reading" : kind == 1 ? "writing" : "executing", (void *)er->ExceptionInformation[1]);
     }
-    int dumped = 0;
-    if (crash_md) {
-        HANDLE f = CreateFileA(crash_dump, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-        if (f != INVALID_HANDLE_VALUE) {
-            /* MINIDUMP_EXCEPTION_INFORMATION is packed to 4 (dbghelp.h) */
-#pragma pack(push, 4)
-            struct { DWORD tid; EXCEPTION_POINTERS *ep; BOOL client; } mei = { GetCurrentThreadId(), ep, FALSE };
-#pragma pack(pop)
-            /* MiniDumpWithThreadInfo | MiniDumpWithIndirectlyReferencedMemory: small, with the stacks */
-            dumped = crash_md(GetCurrentProcess(), GetCurrentProcessId(), f, 0x1000 | 0x40, &mei, NULL, NULL) != 0;
-            CloseHandle(f);
-        }
-    }
-    crash_log("CRASH: %s\n", dumped ? "minidump written" : "no minidump could be written");
+    /* the module lookup and the small dump on a helper thread (as Microsoft advises: not from the crashed
+       thread), at most 10 s. dbghelp was loaded from System32 at start-up (never one from the game folder). */
+    dump_job.ep = ep; dump_job.tid = GetCurrentThreadId(); dump_job.addr = er->ExceptionAddress;
+    snprintf(dump_job.mod, sizeof dump_job.mod, "?"); dump_job.off = 0;
+    HANDLE th = CreateThread(NULL, 0, dump_thread, NULL, 0, NULL);
+    DWORD wr = th ? WaitForSingleObject(th, 10000) : WAIT_FAILED;
+    if (th) CloseHandle(th);
+    if (dump_job.mod_done) crash_out(t, "CRASH: module %s+%llx\r\n", dump_job.mod, (unsigned long long)dump_job.off);
+    int dumped = wr == WAIT_OBJECT_0 && dump_job.ok;
+    crash_out(t, "CRASH: %s\r\n", dumped ? "minidump written" : wr == WAIT_TIMEOUT ? "minidump not finished within 10 s"
+                                                                 : "no minidump could be written");
+    texted = texted && t != INVALID_HANDLE_VALUE;   /* the essentials written whole: else no report (a full disk) */
+    if (t != INVALID_HANDLE_VALUE) { CloseHandle(t); if (!texted) DeleteFileA(crash_txt); }
     /* the settings of the run, next to its log: plain file calls through a static buffer (no heap, no DLL) */
     int ini = 0;
     if (crash_ini[0]) {
@@ -94,33 +140,47 @@ static LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep) {
             }
             CloseHandle(in);
         }
-        crash_log("CRASH: %s\n", ini ? "mh2.ini copied" : "mh2.ini not copied");
+        crash_log("CRASH: %s\r\n", ini ? "mh2.ini copied" : "mh2.ini not copied");
     }
     if (show_window) {
-        char msg[2048];
-        if (log_dir())
-            snprintf(msg, sizeof msg, "The game stopped because of an error (exception %08lx at exe+%llx).\n\n"
-                     "Please report it with these files from\n%s\n\n  %s.log\n%s%s%s%s%s\n"
-                     "(Ctrl+C copies this message.)",
-                     er->ExceptionCode, (unsigned long long)off, log_dir_shown(), log_stem(),
-                     dumped ? "  " : "", dumped ? log_stem() : "", dumped ? "-crash.dmp\n" : "",
-                     ini ? "  " : "", ini ? "(and the -mh2.ini file of the same name)\n" : "");
-        else
-            snprintf(msg, sizeof msg, "The game stopped because of an error (exception %08lx at exe+%llx).\n\n"
-                     "Please report it with these files from\n%s\n\n  mh2.log\n%s\n(Ctrl+C copies this message.)",
-                     er->ExceptionCode, (unsigned long long)off, crash_dir, dumped ? "  mh2_crash.dmp\n" : "");
-        MessageBoxA(NULL, msg, "Mat Hoffman's Pro BMX 2: crash", MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
+        static char msg[2400], files[1024];   /* static: the filter runs once; little stack after an overflow */
+        const char *where = log_dir() ? log_dir_shown() : crash_dir;
+        snprintf(files, sizeof files, "%s%s%s%s",
+                 texted ? "  " : "", texted ? (strrchr(crash_txt, '\\') ? strrchr(crash_txt, '\\') + 1 : crash_txt) : "",
+                 texted ? "\n" : "", "");
+        int n = (int)strlen(files);
+        if (dumped) n += snprintf(files + n, sizeof files - (size_t)n, "  %s\n", strrchr(crash_dump, '\\') ? strrchr(crash_dump, '\\') + 1 : crash_dump);
+        if (log_dir()) n += snprintf(files + n, sizeof files - (size_t)n, "  %s.log\n", log_stem());
+        else n += snprintf(files + n, sizeof files - (size_t)n, "  mh2.log\n");
+        if (ini) snprintf(files + n, sizeof files - (size_t)n, "  %s-mh2.ini\n", log_stem());
+        char at[MAX_PATH + 32];   /* where: the faulting module when known (a DLL), else the exe */
+        if (dump_job.mod_done && strcmp(dump_job.mod, "?")) snprintf(at, sizeof at, "%s+%llx", dump_job.mod, (unsigned long long)dump_job.off);
+        else snprintf(at, sizeof at, "exe+%llx", (unsigned long long)off);
+        snprintf(msg, sizeof msg, "The game stopped because of an error (exception %08lx at %s).\n\n"
+                 "A crash report was saved on this PC (nothing is sent anywhere), in\n%s\n\n%s\n"
+                 "The files contain folder paths (your Windows user folder is written as %%USERPROFILE%% in the log)"
+                 "%s. If you want to report the problem, open an issue on the project's GitHub page and attach "
+                 "them; it is your choice.\n\n(Ctrl+C copies this message.)",
+                 er->ExceptionCode, at, where, files,
+                 dumped ? "; the .dmp file also holds pieces of the game's memory (its thread stacks)" : "");
+        /* MB_TASKMODAL with no owner: this thread's windows (the game window, if it crashed there) are disabled;
+           g_crashing keeps the EE thread from ending the game on a window close meanwhile */
+        MessageBoxA(NULL, msg, "Mat Hoffman's Pro BMX 2: crash", MB_OK | MB_ICONERROR | MB_TASKMODAL | MB_SETFOREGROUND | MB_TOPMOST);
     }
     return EXCEPTION_EXECUTE_HANDLER;   /* end the process; the exit code is the exception code */
 }
 static void crash_install(void) {       /* in the game folder */
     crash_log_h = (HANDLE)(intptr_t)_get_osfhandle(_fileno(stderr));
     { HANDLE log_handle(void); crash_sess_h = log_handle(); }
+    GetCurrentDirectoryA(sizeof crash_dir, crash_dir);
     if (log_dir()) {
+        snprintf(crash_txt, sizeof crash_txt, "%s\\%s-crash.txt", log_dir(), log_stem());
         snprintf(crash_dump, sizeof crash_dump, "%s\\%s-crash.dmp", log_dir(), log_stem());
         snprintf(crash_ini, sizeof crash_ini, "%s\\%s-mh2.ini", log_dir(), log_stem());
-    } else snprintf(crash_dump, sizeof crash_dump, "mh2_crash.dmp");
-    GetCurrentDirectoryA(sizeof crash_dir, crash_dir);
+    } else {
+        snprintf(crash_txt, sizeof crash_txt, "%s\\mh2_crash.txt", crash_dir);
+        snprintf(crash_dump, sizeof crash_dump, "%s\\mh2_crash.dmp", crash_dir);
+    }
     HMODULE dh = LoadLibraryExA("dbghelp.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
     crash_md = dh ? (minidump_fn)(void *)GetProcAddress(dh, "MiniDumpWriteDump") : NULL;
     ULONG room = 128 << 10; SetThreadStackGuarantee(&room);   /* so a stack overflow on this thread (the EE) can be reported */

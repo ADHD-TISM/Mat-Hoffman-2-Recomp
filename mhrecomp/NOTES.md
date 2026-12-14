@@ -777,3 +777,20 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
 - Checked on this PC (Dell AW3418DW, primary LC49G95T): auto and "Dell AW3418DW" -> Dell; primary and "lc49" ->
   LC49G95T; "nothing" and "Dell AW3418DW#2" -> LC49G95T with the log line; menu right x3 from Auto saved
   "LC49G95T"; Undo after a change brought "aw34" back and saved nothing.
+
+## Crash reports (2026-12-14)
+- main.c crash_filter, BMX 2's crash report rules (81377ee) on MH2's layout (files next to the run's log, the
+  newest 10 runs kept by log.c's prune, which now also deletes <stem>-crash.txt): the text report <stem>-crash.txt
+  first (version, time, error, address, frame, EE ra), the same lines in the log; then the faulting module and a
+  MiniDumpNormal dump (was ThreadInfo + IndirectlyReferencedMemory: a smaller file, no heap pieces) on a helper
+  thread, waited 10 s at most; the mh2.ini copy; then a task-modal box naming the files, saying they hold folder
+  paths and (the .dmp) pieces of the game's memory, kept on this PC, reporting the player's choice. g_crashing
+  keeps a window close from ending the game during the report (gs_gl.c end_if_closed). No log folder:
+  mh2_crash.txt / .dmp in the game folder.
+- Checked: CRASH_TEST=60 with --no-window: .txt (version v0.1.3, module mh2.exe+offset), .dmp 179 KB, mh2.ini
+  copy, log lines; a window run showed the box (screenshot).
+- Claude review fixes: the same thread faulting again inside its report ends the process (another thread still
+  waits); the pause menu's Exit does nothing during a report; an empty or cut .txt (full disk) is deleted and
+  not named; the box's buffers are static and it names the faulting module (a DLL) when known. Known, as in
+  BMX 2: the helper thread is created in the filter, so a crash while the loader lock is held gets no dump or
+  module line (the text report is already written).

@@ -563,7 +563,8 @@ static void run_menu(void) {
             case A_OK:
                 if (sel == IT_RESUME) done = 1;
                 else if (sel == IT_EXIT) {
-                    if (exit_armed) { LOG("menu: exit\n"); menu_save_pending(); pad_rumble_stop(); exit(0); }
+                    extern volatile LONG g_crashing;   /* main.c: another thread's crash report ends the game itself */
+                    if (exit_armed && !g_crashing) { LOG("menu: exit\n"); menu_save_pending(); pad_rumble_stop(); exit(0); }
                     exit_armed = 1;
                 } else if (sel == IT_ABOUT) {
                     about_open = 1; k = n; LOG("menu: about\n");             /* the rest of this pass's input does not reach the page */

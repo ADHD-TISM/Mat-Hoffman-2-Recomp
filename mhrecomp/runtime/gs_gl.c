@@ -264,7 +264,8 @@ int gsgl_clipboard_set(const char *utf8) {
    for longer than 5 s: the game may be paused in its menu, where no save goes on. */
 static void end_if_closed(void) {
     int mc_saving(void);
-    if (!close_at || (mc_saving() && GetTickCount64() - close_at < 5000)) return;
+    extern volatile LONG g_crashing;   /* main.c: a crash report is being made: the crash handler ends the game */
+    if (!close_at || g_crashing || (mc_saving() && GetTickCount64() - close_at < 5000)) return;
     LOG("gs: window closed\n"); menu_save_pending(); exit(0);   /* settings changed in an open menu are kept */
 }
 void gsgl_pump(void) {
