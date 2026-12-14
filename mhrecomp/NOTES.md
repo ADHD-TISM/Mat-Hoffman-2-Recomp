@@ -806,3 +806,8 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   verbose ini with --log-level normal -> normal; --log-level loud -> stops with the message. Launcher tests pass.
   Size not measured on a ride: boot gave 27 KB against 7.4 KB normal (164 card info calls, 2 lines each); a save
   screen polling the card, or a PC missing 60 fps, could reach about 9 MB an hour. The docs say "usually a few MB".
+
+## PAD_RUMBLE_TEST removed (2026-12-14)
+- pad.c had a debug switch PAD_RUMBLE_TEST=<frame> that called EE fn 0x16bb80 from the vblank. That address is
+  Dave Mirra BMX 2's vibrate function (the code came from there); in MH2 it is not known to be one, so the call
+  could run unrelated game code. Removed; rumble is tested through the game's own act blocks (--log-pad).
