@@ -42,10 +42,10 @@ static volatile int open_request;
 
 /* ---- items ---------------------------------------------------------------------- */
 enum { IT_RESUME, IT_HDR_DISPLAY, IT_WIDE, IT_ASPECT, IT_FILTER, IT_FULL, IT_VSYNC, IT_SCALE,
-       IT_HDR_SOUND, IT_VOLUME, IT_HDR_CONTROLS, IT_PAD, IT_RUMBLE, IT_DEADZONE, IT_PAD2, IT_HDR_GAME, IT_INTRO, IT_UNDO, IT_RESET, IT_LOGS, IT_COPYLOG, IT_EXIT, IT_N };
+       IT_HDR_SOUND, IT_VOLUME, IT_HDR_CONTROLS, IT_PAD, IT_RUMBLE, IT_DEADZONE, IT_PAD2, IT_HDR_GAME, IT_INTRO, IT_UNDO, IT_RESET, IT_LOGS, IT_COPYLOG, IT_ABOUT, IT_EXIT, IT_N };
 static const char *const label[IT_N] = {
     "Resume", "Display", "Widescreen", "Picture shape", "Filter", "Fullscreen", "Vsync", "3D resolution",
-    "Sound", "Volume", "Controls", "Gamepad", "Vibration", "Stick dead zone", "Player 2 pad", "Game", "Intro movies", "Undo changes", "Reset to defaults", "Open log folder", "Copy log", "Exit game",
+    "Sound", "Volume", "Controls", "Gamepad", "Vibration", "Stick dead zone", "Player 2 pad", "Game", "Intro movies", "Undo changes", "Reset to defaults", "Open log folder", "Copy log", "About", "Exit game",
 };
 static int is_header(int i) { return i == IT_HDR_DISPLAY || i == IT_HDR_SOUND || i == IT_HDR_CONTROLS || i == IT_HDR_GAME; }
 static const char *const ini_key[IT_N] = {
@@ -55,6 +55,24 @@ static const char *const ini_key[IT_N] = {
 };
 
 static int sel = IT_RESUME, exit_armed, reset_armed, logs_opened, dirty[IT_N];
+static int about_open;         /* the About page is shown instead of the rows (Enter/Cross or Esc/Circle closes it) */
+/* the About page: the version, this program's licence and the third-party parts (mhrecomp/THIRD_PARTY_LICENSES.md) */
+static const char *const about[] = {
+    "Mat Hoffman's Pro BMX 2, static recompilation",
+    NULL,                                  /* the version line (menu_render) */
+    "",
+    "This program's own code: MIT licence, (c) 2026 ADHD-TISM.",
+    "No game data is shipped; the game's code is built from your disc.",
+    "",
+    "Third-party code:",
+    "SDL 3 (SDL3.dll, gamepads): zlib licence, (c) Sam Lantinga",
+    "AMD FidelityFX Super Resolution 1 (filter): MIT, (c) 2021 AMD",
+    "mingw-w64 runtime: ZPL 2.1 (parts public domain)",
+    "LLVM compiler-rt: Apache 2.0 with LLVM Exceptions",
+    "",
+    "Full licence texts: mhrecomp\\THIRD_PARTY_LICENSES.md",
+    "in the game's install folder (next to the game folder).",
+};
 static int copylog_state;      /* Copy log row: 0 not used yet, 1 copied, -1 no log file, -2 could not copy */
 int gsgl_clipboard_set(const char *utf8);
 /* Copy log: the end of this run's own log (log.c: <log folder>\<stem>.log, which no other run writes), 1 MB at most
@@ -257,13 +275,13 @@ static int menu_h(void) { return 96 + IT_N * ROW + 64; }
 void menu_size(int *w, int *h) { *w = MW; *h = menu_h(); }
 
 /* rows / values copied under the lock: the renderer may run on the GS stage */
-static struct { int sel; char val[IT_N][48]; } snap;
+static struct { int sel, about; char val[IT_N][48]; } snap;
 static void snapshot(void) {
     char val[IT_N][48] = { { 0 } };          /* zeroed past each string: compared whole below */
     for (int i = 0; i < IT_N; i++) value_text(i, val[i], sizeof val[i]);
     AcquireSRWLockExclusive(&lock);
-    int same = snap.sel == sel && !memcmp(snap.val, val, sizeof val);
-    snap.sel = sel; memcpy(snap.val, val, sizeof val);
+    int same = snap.sel == sel && snap.about == about_open && !memcmp(snap.val, val, sizeof val);
+    snap.sel = sel; snap.about = about_open; memcpy(snap.val, val, sizeof val);
     ReleaseSRWLockExclusive(&lock);
     if (!same) touched();   /* the presenting thread draws and uploads it again */
 }
@@ -286,7 +304,7 @@ void menu_render(u32 *pix) {
     }
     if (!bits) { memset(pix, 0, (size_t)w * h * 4); return; }
     AcquireSRWLockShared(&lock);
-    int s = snap.sel; char val[IT_N][48]; memcpy(val, snap.val, sizeof val);
+    int s = snap.sel, about_page = snap.about; char val[IT_N][48]; memcpy(val, snap.val, sizeof val);
     ReleaseSRWLockShared(&lock);
 
     int test_level = g_menu_visible ? -1 : InterlockedCompareExchange(&test_level_index, 0, 0);
@@ -316,6 +334,21 @@ void menu_render(u32 *pix) {
         RECT fr = { 32, all.bottom - 56, w - 32, all.bottom - 16 };
         DrawTextA(mdc, "D-pad: choose    Cross: ride    Triangle: back", -1, &fr,
                   DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    } else if (about_page) {
+        DrawTextA(mdc, "About", -1, &t, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        extern char g_version[33];
+        char ver[80]; snprintf(ver, sizeof ver, "Version: %s", g_version[0] ? g_version : "developer build");
+        SelectObject(mdc, f_small);
+        for (int i = 0; i < (int)(sizeof about / sizeof about[0]); i++) {
+            int y = 104 + i * 36;
+            RECT r = { 32, y, w - 32, y + 32 };
+            const char *line = about[i] ? about[i] : ver;
+            SetTextColor(mdc, !strcmp(line, "Third-party code:") ? RGB(120, 170, 235) : RGB(235, 235, 235));
+            DrawTextA(mdc, line, -1, &r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);   /* an & in a version stays */
+        }
+        SetTextColor(mdc, RGB(150, 155, 165));
+        RECT fr = { 16, h - 56, w - 16, h - 16 };
+        DrawTextA(mdc, "Enter/Cross or Esc/Circle: back", -1, &fr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     } else {
         DrawTextA(mdc, "Paused", -1, &t, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         for (int i = 0; i < IT_N; i++) {
@@ -457,7 +490,7 @@ static int test_next(void);
 static void run_menu(void) {
     g_menu_open = 1;
     pad_rumble_stop();
-    sel = IT_RESUME; exit_armed = reset_armed = logs_opened = copylog_state = 0; nkeys = 0;
+    sel = IT_RESUME; exit_armed = reset_armed = logs_opened = copylog_state = about_open = 0; nkeys = 0;
     memset(dirty, 0, sizeof dirty);
     for (int i = 0; i < IT_N; i++) if (settable(i)) opened_val[i] = get_val(i);
     snapshot();                             /* the panel is ready before it shows */
@@ -474,6 +507,10 @@ static void run_menu(void) {
         n += pad_actions(act + n, 24 - n);
         if (ntest > 0) { int t = test_next(); if (t != A_NONE && n < 24) act[n++] = t; }
         for (int k = 0; k < n && !done; k++) {
+            if (about_open) {                      /* About: OK or Back returns to the rows; nothing else counts */
+                if (act[k] == A_OK || act[k] == A_BACK) { about_open = 0; LOG("menu: about closed\n"); break; }
+                continue;
+            }
             switch (act[k]) {
             case A_UP: move(-1); break;
             case A_DOWN: move(1); break;
@@ -484,6 +521,8 @@ static void run_menu(void) {
                 else if (sel == IT_EXIT) {
                     if (exit_armed) { LOG("menu: exit\n"); menu_save_pending(); pad_rumble_stop(); exit(0); }
                     exit_armed = 1;
+                } else if (sel == IT_ABOUT) {
+                    about_open = 1; k = n; LOG("menu: about\n");             /* the rest of this pass's input does not reach the page */
                 } else if (sel == IT_COPYLOG) {
                     copylog_state = copy_log();
                 } else if (sel == IT_LOGS) {   /* the run's log folder in Explorer (log.c) */

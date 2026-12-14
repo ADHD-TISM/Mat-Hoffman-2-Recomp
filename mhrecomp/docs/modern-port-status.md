@@ -14,7 +14,7 @@ and a search of `runtime/` and `launcher/`. "Not found" means a search did not f
 
 | # | Section | Status | Have | Missing |
 |---|---------|--------|------|---------|
-| 1 | Settings menu | Partial | Overlay menu (`menu.c`, Esc or Select+Start on one pad, pauses the game; pad buttons named as on a PlayStation pad): widescreen, picture shape, filter, fullscreen, vsync, 3D resolution, volume, gamepad, vibration, player 2 pad, intro movies, Undo changes, Reset to defaults (press twice), Exit; changes saved to `mh2.ini` when one was read at start-up. RecompLauncher's settings page rebinds keys; the old launcher has Reset to defaults | In the overlay: remap page, performance page, rebindable menu key |
+| 1 | Settings menu | Partial | Overlay menu (`menu.c`, Esc or Select+Start on one pad, pauses the game; pad buttons named as on a PlayStation pad): widescreen, picture shape, filter, fullscreen, vsync, 3D resolution, volume, gamepad, vibration, player 2 pad, intro movies, Undo changes, Reset to defaults (press twice), Open log folder, Copy log, About, Exit; changes saved to `mh2.ini` when one was read at start-up. RecompLauncher's settings page rebinds keys; the old launcher has Reset to defaults | In the overlay: remap page, performance page, rebindable menu key |
 | 2 | Graphics API | Partial | OpenGL 3.3 renderer (`gs_gl.c`), on a graphics thread by default (`gs_thread = 0` runs it on the emulation thread); batched draws; texture cache on GS texture state and source bytes | Vulkan back end (WRC has one); NVIDIA and Intel checks (built on AMD) |
 | 3 | Display and window | Partial | Windowed, borderless fullscreen (F11, Alt+Enter), `window_size`, `frame_limit`; vsync pacing near 60/120/180/240 Hz, timer pacing at other rates; opens on a secondary or 3440x1440 monitor (`GS_PRIMARY_MONITOR` for the primary) | Exclusive fullscreen, monitor picker by name, frame cap in 1 fps steps; VRR and HDR not checked |
 | 4 | Resolution scaling | Partial | Internal resolution 1x to 8x and "match window" (`scale = 1..8 / match`; menu, `mh2.ini`, `--scale`, both launchers), changed live; the GPU's texture limit caps it, and a refused texture lowers it one step; output filters smooth (area filter), bilinear, sharp-bilinear, FSR 1 (EASU + RCAS) and nearest (`filter`; menu, both launchers) | 2D layers (HUD, text, FMV) scaled apart from 3D; seam, sprite-gap and crack fixes; 4x at 3440x1440 at 60 fps not measured |
@@ -26,7 +26,7 @@ and a search of `runtime/` and `launcher/`. "Not found" means a search did not f
 | 15 | Logging and crashes | Partial | `mh2.log` in the game folder (launchers keep the previous runs); each run also writes `%LOCALAPPDATA%\MatHoffman2Recomp\logs\mh2-<date>-<time>-<pid>.log`, newest 10 kept; the profile folder is written as `%USERPROFILE%`; a crash puts `<run>-crash.dmp` and `<run>-mh2.ini` next to the run's log, logs CRASH lines and shows a box (Ctrl+C copies it); menu: Open log folder, Copy log (the end of this run's log, 1 MB at most, from a whole line) | Log levels (error/warning/info/debug); dump opened in a debugger with symbols not checked |
 | 16 | Regression tests | Partial | `--turbo`, `PAD_SCRIPT`/`PAD2_SCRIPT`, `GS_SHOT` dumps, `VU_CHECK`, `CRASH_TEST`, `MENU_TEST`, soak scripts; the exit report lists slow frames, the worst frames and present gaps | A golden-image compare tool; a stored replay per level; a 99th-percentile regression threshold |
 | 17 | Config versioning | Done | `config_version = 1`; older files are backed up to `mh2.ini.v<N>.bak` and migrated one step at a time (steps kept in `config.c`); a newer version is read and left alone; every value checked: out of range clamped to the nearest valid value, unreadable values keep the default, unknown keys logged | — |
-| 18 | Licences | Partial | MIT `LICENSE`; release zips carry `THIRD_PARTY_NOTICES.txt` with the embedded Python's licence; `mhrecomp/THIRD_PARTY_LICENSES.md` lists every part in `mh2.exe` (mingw-w64 runtime, LLVM compiler-rt) and FSR 1, with versions and licence texts | An About page in the menu |
+| 18 | Licences | Done | MIT `LICENSE`; release zips carry `THIRD_PARTY_NOTICES.txt` with the embedded Python's licence; `mhrecomp/THIRD_PARTY_LICENSES.md` lists every part in `mh2.exe` (mingw-w64 runtime, LLVM compiler-rt) and FSR 1, with versions and licence texts, and SDL 3; About page in the pause menu (version, licences) | — |
 
 ## P1 and P2
 
@@ -35,7 +35,7 @@ and a search of `runtime/` and `launcher/`. "Not found" means a search did not f
 | 6 | Anti-aliasing | Partial | Supersampling through 3D resolution (area filter over the whole picture) | AA on the 3D layer only; FXAA, SMAA, MSAA |
 | 12 | Audio | Partial | WinMM output thread at 48 kHz stereo, underrun and drift counts; master volume | Music and effects volumes, device picker, latency setting |
 | 13 | Quality-of-life | Partial | `skip_intro = after_first` (default) / always / never, in the menu and both launchers; `intro_seen` in `mh2.ini` after the boot movies, so deleting the file plays them again; Exit in the menu | Screenshot key; fast-forward key |
-| 19 | Packaging and updates | Done | RecompLauncher releases (embedded Python runner, v0.1.2), release zip, UTF-8 manifest, release notes; the version in the log and the window title (`MH2_VERSION` from both launchers) | An About page |
+| 19 | Packaging and updates | Done | RecompLauncher releases (embedded Python runner, v0.1.2), release zip, UTF-8 manifest, release notes; the version in the log and the window title (`MH2_VERSION` from both launchers); About page in the pause menu | — |
 | 20 | Linux and Steam Deck | None | — | A Linux build |
 | 29 | Platform integration | None | — | Achievements |
 | 7, 8, 21–28 | ReShade, RT, latency, patch database, textures, localization, mods, photo mode, frame generation, online | None | — | — |
@@ -56,7 +56,7 @@ In this order. Section 4 first: the user named graphics upscaling a main item (2
    5. Research done 2026-12-12 (`docs/upscale-2d-and-motion.md`): motion vectors are possible only inside the VU stage;
       2-4 weeks for the static world plus camera. Not built; first two measurements listed there.
    6. Acceptance: 4x at 3440x1440 holds 60 fps; no seams on UI or fonts at 1x, 2x, 4x and 8x.
-2. The other open P0 items, smallest first: config versioning (17, done 2026-12-12), third-party licence list (18, done 2026-12-12; About page open),
+2. The other open P0 items, smallest first: config versioning (17, done 2026-12-12), third-party licence list (18, done 2026-12-12; About page done 2026-12-14),
    `skip_intro = after_first` (13, done 2026-12-12), logging (15, done 2026-12-12 except log levels; Copy log done 2026-12-14), menu Undo / Reset (1, done 2026-12-12), widescreen (5, large).
 3. Done 2026-12-14: launcher version bumped (`LAUNCHER_VERSION` 5 in `launcher/mh2launcher.py`, `launcher_version` 2 in
    `launcher/game.json`), with the SDL pad change.
