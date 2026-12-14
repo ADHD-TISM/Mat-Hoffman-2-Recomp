@@ -786,12 +786,18 @@ def built_ok(P, C):
         return False
 
 
-def record_build_tag(P, C):
+def record_build_tag(P, C, cache_hit=False):
     """The project version the built exe is a build of (MH2_VERSION for the game's log and title); none for a
-    developer's own copy. Called when a build ends and when one finds the game up to date (build_key then matches
-    the installed project's sources, so the exe is a build of that version: Claude review)."""
+    developer's own copy. Set right after a new exe replaced the old one, and when a build finds the game up to date
+    (build_key then matches the installed project's sources). On that cache hit an unknown installed tag (cleared by
+    a project update that did not finish) keeps the recorded one instead of erasing it (Codex)."""
     tag = C.get("tag")
-    C.set("build_tag", None if is_working_copy(P) or not isinstance(tag, str) else tag)
+    if is_working_copy(P):
+        C.set("build_tag", None)
+    elif isinstance(tag, str) and tag:
+        C.set("build_tag", tag)
+    elif not cache_hit:
+        C.set("build_tag", None)
 
 
 def version_env(env, var, C):
@@ -834,7 +840,7 @@ def compile_game(P, C, log, progress=None):
         raise Fail("the build tools are not downloaded yet (Update tab)")
     if built_ok(P, C):
         place_runtime_files(P, log)
-        record_build_tag(P, C)
+        record_build_tag(P, C, cache_hit=True)
         log("game is up to date")
         return
     src, hdr = _sources(P)
@@ -906,7 +912,6 @@ def compile_game(P, C, log, progress=None):
         with os.fdopen(fd, "wb") as out, open(os.path.join(P.discfiles, GAME_EXE), "rb") as srcf:
             shutil.copyfileobj(srcf, out, 1 << 20)
         C.set("build_key", None)    # not a finished build until the last step below
-        C.set("build_tag", None)    # the version the exe is built from: set with build_key
         tmp = P.exe + ".new"
         rsp = os.path.join(P.obj, "link.rsp")
         write_rsp(rsp, objs)
@@ -917,6 +922,9 @@ def compile_game(P, C, log, progress=None):
         except OSError:
             os.remove(tmp)
             raise Fail("%s is in use: close the game and build again" % EXE_FILE)
+        # the version this exe is built from, as soon as it is the one on disk: a failed link or replace keeps the
+        # old exe and its tag (Codex)
+        record_build_tag(P, C)
         os.replace(elf_tmp, elf)
     finally:
         try:
@@ -927,9 +935,6 @@ def compile_game(P, C, log, progress=None):
         with open(P.ini, "w", encoding="utf-8", newline="\n") as f:
             f.write(default_ini_text())
     place_runtime_files(P, log)
-    # the project version this exe was built from (an Update can install a newer one before the next Build); none
-    # for a developer's own copy (Claude review)
-    record_build_tag(P, C)
     C.set("build_key", build_key(P))
     log("game built: %s" % P.exe)
 

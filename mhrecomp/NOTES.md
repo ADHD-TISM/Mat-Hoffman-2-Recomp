@@ -727,7 +727,8 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
 
 ## Version in the log and the window title (2026-12-14)
 - Both launchers start the game with MH2_VERSION = the project tag the exe was built from (build_tag, recorded
-  when a build ends or finds the game up to date; ps2launcher.py: game.json "version_env"; mh2launcher.py:
+  the moment a new exe replaces the old one, or when a build finds the game up to date; a failed link or replace
+  keeps the old exe's tag, and an up-to-date check never erases a recorded tag with an unknown one (Codex); ps2launcher.py: game.json "version_env"; mh2launcher.py:
   always). Not the installed tag: an Update or a failed build can move that ahead of the exe. A developer's own
   copy gets none (an inherited MH2_VERSION is removed). main.c reads it once at start-up (printable ASCII, 32
   characters at most, else ignored), logs "Mat Hoffman's Pro BMX 2 recomp, v0.1.3" as the first line, and the
