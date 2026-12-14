@@ -736,3 +736,13 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   as its disc folder.
 - Checked: title and log line with v0.1.3; 32 characters kept, 40 ignored; a control character ignored; no
   variable. Claude review, 2 rounds (Codex was at its limit).
+
+## Copy log (2026-12-14)
+- Pause menu > Game > Copy log: the end of this run's own log (log.c: <log folder>\<stem>.log, written by no other
+  run, already with %USERPROFILE% for the profile folder), 1 MB at most, starting at a whole line, onto the
+  clipboard as Unicode text (gs_gl.c gsgl_clipboard_set, BMX 2's). The row then says "Copied (Ctrl+V)", "No log
+  file found" (no log folder, or the file cannot be opened) or "Could not copy". OpenClipboard is tried 5 times
+  10 ms apart (clipboard history holds it a moment). The action rows (Open log folder, Copy log, Exit) show no
+  < > around their text. README warns that the log shows folder paths.
+- Checked: MENU_TEST in a window copied the run's log (5283 bytes, first line the version); a scratch copy of the
+  code on a 3.2 MB file gave 1,048,572 bytes starting at a line start.

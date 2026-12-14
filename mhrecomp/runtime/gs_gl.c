@@ -196,6 +196,25 @@ int gsgl_scale_max(void) { return ald(&max_S); }
 /* the scale asked for, before the GPU limit: what mh2.ini keeps (the limit can differ on the next start) */
 int gsgl_scale_requested(void) { int r = ald(&scale_req); return r > 0 ? r : ald(&S_pub); }
 int gsgl_has_focus(void) { return wnd && shown && GetForegroundWindow() == wnd; }
+/* menu.c's Copy log row: UTF-8 text onto the clipboard as Unicode text (EE thread, which owns the window); 1 = done */
+int gsgl_clipboard_set(const char *utf8) {
+    int wn = MultiByteToWideChar(CP_UTF8, 0, utf8, -1, NULL, 0);
+    if (wn <= 0) return 0;
+    HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, (size_t)wn * sizeof(wchar_t));
+    if (!g) return 0;
+    wchar_t *w = GlobalLock(g);
+    if (!w) { GlobalFree(g); return 0; }
+    MultiByteToWideChar(CP_UTF8, 0, utf8, -1, w, wn);
+    GlobalUnlock(g);
+    /* clipboard history and other programs hold the clipboard for a moment after each change: try a few times */
+    int open = 0;
+    for (int k = 0; k < 5 && !(open = OpenClipboard(wnd)); k++) Sleep(10);
+    if (!open) { GlobalFree(g); return 0; }
+    int ok = EmptyClipboard() && SetClipboardData(CF_UNICODETEXT, g) != NULL;
+    CloseClipboard();
+    if (!ok) GlobalFree(g);   /* the clipboard owns it only once SetClipboardData took it */
+    return ok;
+}
 
 /* The window was closed: end the game, but let a save finish first (it is two files, seconds apart at most). Not
    for longer than 5 s: the game may be paused in its menu, where no save goes on. */

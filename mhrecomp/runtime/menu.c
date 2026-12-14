@@ -42,10 +42,10 @@ static volatile int open_request;
 
 /* ---- items ---------------------------------------------------------------------- */
 enum { IT_RESUME, IT_HDR_DISPLAY, IT_WIDE, IT_ASPECT, IT_FILTER, IT_FULL, IT_VSYNC, IT_SCALE,
-       IT_HDR_SOUND, IT_VOLUME, IT_HDR_CONTROLS, IT_PAD, IT_RUMBLE, IT_DEADZONE, IT_PAD2, IT_HDR_GAME, IT_INTRO, IT_UNDO, IT_RESET, IT_LOGS, IT_EXIT, IT_N };
+       IT_HDR_SOUND, IT_VOLUME, IT_HDR_CONTROLS, IT_PAD, IT_RUMBLE, IT_DEADZONE, IT_PAD2, IT_HDR_GAME, IT_INTRO, IT_UNDO, IT_RESET, IT_LOGS, IT_COPYLOG, IT_EXIT, IT_N };
 static const char *const label[IT_N] = {
     "Resume", "Display", "Widescreen", "Picture shape", "Filter", "Fullscreen", "Vsync", "3D resolution",
-    "Sound", "Volume", "Controls", "Gamepad", "Vibration", "Stick dead zone", "Player 2 pad", "Game", "Intro movies", "Undo changes", "Reset to defaults", "Open log folder", "Exit game",
+    "Sound", "Volume", "Controls", "Gamepad", "Vibration", "Stick dead zone", "Player 2 pad", "Game", "Intro movies", "Undo changes", "Reset to defaults", "Open log folder", "Copy log", "Exit game",
 };
 static int is_header(int i) { return i == IT_HDR_DISPLAY || i == IT_HDR_SOUND || i == IT_HDR_CONTROLS || i == IT_HDR_GAME; }
 static const char *const ini_key[IT_N] = {
@@ -55,6 +55,43 @@ static const char *const ini_key[IT_N] = {
 };
 
 static int sel = IT_RESUME, exit_armed, reset_armed, logs_opened, dirty[IT_N];
+static int copylog_state;      /* Copy log row: 0 not used yet, 1 copied, -1 no log file, -2 could not copy */
+int gsgl_clipboard_set(const char *utf8);
+/* Copy log: the end of this run's own log (log.c: <log folder>\<stem>.log, which no other run writes), 1 MB at most
+   from a line start, onto the clipboard for a bug report (BMX 2's rule). The user's profile folder is already
+   written as %USERPROFILE% there; other folders (the game's, the disc image's) stay as they are. */
+static int copy_log(void) {
+    if (!log_dir()) return -1;
+    char p[3 * MAX_PATH + 128]; snprintf(p, sizeof p, "%s\\%s.log", log_dir(), log_stem());
+    HANDLE h = CreateFileA(p, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+                           FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE) return -1;
+    LARGE_INTEGER sz; const LONGLONG cap = 1LL << 20;
+    if (!GetFileSizeEx(h, &sz)) { CloseHandle(h); return -2; }
+    int cut = sz.QuadPart > cap;
+    LONGLONG from = cut ? sz.QuadPart - cap - 1 : 0;   /* one byte more: is the cut at a line start? */
+    DWORD want = (DWORD)(sz.QuadPart - from), got = 0;
+    char *buf = malloc((size_t)want + 1);
+    LARGE_INTEGER at; at.QuadPart = from;
+    int ok = buf && SetFilePointerEx(h, at, NULL, FILE_BEGIN) && ReadFile(h, buf, want, &got, NULL);
+    CloseHandle(h);
+    if (!ok || (cut && got == 0)) { free(buf); return -2; }   /* nothing put on the clipboard */
+    for (DWORD k = 0; k < got; k++) if (!buf[k]) buf[k] = ' ';   /* a NUL would end the text early */
+    buf[got] = 0;
+    char *s = buf;
+    if (cut) {   /* start at a whole line: right after the cut if it is a line start, else after the next newline */
+        s = buf + 1;
+        if (got && buf[0] != '\n') {
+            char *nl = strchr(s, '\n');
+            if (nl) s = nl + 1;
+            else while (*s && ((unsigned char)*s & 0xc0) == 0x80) s++;   /* one long line: not mid-character */
+        }
+    }
+    ok = gsgl_clipboard_set(s);
+    LOG("menu: log %s (%u bytes)\n", ok ? "copied to the clipboard" : "could not be copied", (unsigned)strlen(s));
+    free(buf);
+    return ok ? 1 : -2;
+}
 
 /* Undo changes / Reset to defaults: each setting as one number, read and set the way change() does */
 static int get_val(int i) {
@@ -127,6 +164,8 @@ static void value_text(int i, char *out, size_t n) {
                             g_cfg.skip_intro == SKIP_NEVER ? "Always play" : "Skip after first start"); break;
     case IT_RESET: snprintf(out, n, "%s", reset_armed ? "Press again to reset" : ""); break;
     case IT_LOGS: snprintf(out, n, "%s", !log_dir() ? "No log folder" : logs_opened ? "Opened (Alt+Tab to it)" : ""); break;
+    case IT_COPYLOG: snprintf(out, n, "%s", copylog_state == 1 ? "Copied (Ctrl+V)" : copylog_state == -1 ? "No log file found" :
+                              copylog_state == -2 ? "Could not copy" : ""); break;
     case IT_EXIT: snprintf(out, n, "%s", exit_armed ? "Press again to exit" : ""); break;
     }
 }
@@ -297,7 +336,7 @@ void menu_render(u32 *pix) {
             RECT vr = { w / 2 - 20, y, w - 48, y + ROW - 4 };
             if (val[i][0]) {
                 char v[64];
-                if (i != s || i == IT_EXIT) snprintf(v, sizeof v, "%s", val[i]); else snprintf(v, sizeof v, "<  %s  >", val[i]);
+                if (i != s || i == IT_EXIT || i == IT_LOGS || i == IT_COPYLOG) snprintf(v, sizeof v, "%s", val[i]);   /* actions: no <  > */ else snprintf(v, sizeof v, "<  %s  >", val[i]);
                 DrawTextA(mdc, v, -1, &vr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
             }
         }
@@ -418,7 +457,7 @@ static int test_next(void);
 static void run_menu(void) {
     g_menu_open = 1;
     pad_rumble_stop();
-    sel = IT_RESUME; exit_armed = reset_armed = logs_opened = 0; nkeys = 0;
+    sel = IT_RESUME; exit_armed = reset_armed = logs_opened = copylog_state = 0; nkeys = 0;
     memset(dirty, 0, sizeof dirty);
     for (int i = 0; i < IT_N; i++) if (settable(i)) opened_val[i] = get_val(i);
     snapshot();                             /* the panel is ready before it shows */
@@ -445,6 +484,8 @@ static void run_menu(void) {
                 else if (sel == IT_EXIT) {
                     if (exit_armed) { LOG("menu: exit\n"); menu_save_pending(); pad_rumble_stop(); exit(0); }
                     exit_armed = 1;
+                } else if (sel == IT_COPYLOG) {
+                    copylog_state = copy_log();
                 } else if (sel == IT_LOGS) {   /* the run's log folder in Explorer (log.c) */
                     if (log_dir()) {
                         /* Windows' own explorer.exe by full path (not one in the game or disc folder) */
