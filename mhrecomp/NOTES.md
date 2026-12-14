@@ -706,3 +706,11 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   Frames over 17 ms of 8940: SDL on 2, 1, 1; SDL off 2, 3, 0. None over 50 ms in any run.
 - Not checked (no pad here): a real DualShock 4 / DualSense / Switch pad, rumble on one, touchpad, plugging in and
   out during play, two pads of different kinds.
+
+## Pause chord per pad (2026-12-14)
+- Select+Start (Back+Start on an Xbox pad) must be held on one pad: one player's Select and the other's Start no
+  longer open or close the menu (as in BMX 2 and WRC). pad.c pad_menu_buttons4 gives the buttons per controller
+  slot (-1 when the slot is not read); menu.c chord_edge counts a chord only on a 0 -> 1 change in the same slot,
+  with the same SDL pad (plat_sdlpad_gen): a slot read for the first time, or a pad newly opened there, only seeds.
+- Checked: build, scripted ride, MENU_TEST opens and closes the menu in a window. Not checked: with real pads
+  (none here). Codex: 5 passes.

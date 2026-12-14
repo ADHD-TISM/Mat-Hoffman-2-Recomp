@@ -144,8 +144,13 @@ static void rumble_stop_all(void) {
 /* menu.c: the raw buttons (XInput's layout, SDL pads too) of the first two pads (the menu reads them even
    with gamepad = 0 while it is open, so a pad can always leave it), and a stop
    for the motors while the game is paused */
-int pad_menu_buttons(void) {
+/* per pad: b4[s] holds the buttons of the menu pad in controller slot s (-1: not read, the slot is not the menu's
+   or its read failed), so a chord such
+   as Select+Start is one pad's, never two pads' merged (one player's Select and the other's Start must not open
+   the menu), and a pad keeps its index when the Player 2 setting moves it between players; returns all merged */
+int pad_menu_buttons4(int b4[4]) {
     extern volatile int g_menu_open;
+    b4[0] = b4[1] = b4[2] = b4[3] = -1;
     if (!xi_tried) xi_load();
     if (!xi_get) return 0;
     if (g_menu_open) plat_sdlpad_pump();     /* paused: no vblank pumps SDL (no-op without SDL) */
@@ -163,11 +168,12 @@ int pad_menu_buttons(void) {
            while waiting, 1 s from the failure, so the 49.7-day tick wrap cannot block it) */
         if (g_menu_open ? waiting[s] && (int)(t - retry_at[s]) < 0 : !xi_present[s]) continue;
         xi_state x;
-        if (xi_get((DWORD)s, &x) == 0) { b |= x.g.buttons; waiting[s] = 0; }
+        if (xi_get((DWORD)s, &x) == 0) { b4[s] = x.g.buttons; b |= x.g.buttons; waiting[s] = 0; }
         else { waiting[s] = 1; retry_at[s] = t + 1000; }
     }
     return b;
 }
+int pad_menu_buttons(void) { int b4[4]; return pad_menu_buttons4(b4); }
 void pad_rumble_stop(void) { rumble_stop_all(); }
 /* at exit: only on the EE thread. An exit() on another thread (a fatal error in the graphics worker) leaves the
    rumble state alone: the EE thread may be using it (Codex) */

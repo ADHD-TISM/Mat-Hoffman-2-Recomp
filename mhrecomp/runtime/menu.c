@@ -27,6 +27,8 @@ int gsgl_scale_match(void);
 int gsgl_scale_max(void);
 void gs_present_again(void);
 int pad_menu_buttons(void);
+int pad_menu_buttons4(int b4[4]);    /* per controller slot, for chords */
+unsigned plat_sdlpad_gen(DWORD idx);   /* sdlpad_win.c: changes when another pad is opened in the slot */
 void pad_rumble_stop(void);
 int config_save(const char *const *keys, const char *const *vals, int n);
 int ws_active(void);
@@ -332,8 +334,29 @@ int menu_on_key(WPARAM vk, LPARAM l) {
 #define XB_B 0x2000
 static int pad_prev;
 static DWORD repeat_at;
+/* Select+Start (Back+Start on an Xbox pad) held on one pad */
+#define CHORD(x) (((x) & (XB_BACK | XB_START)) == (XB_BACK | XB_START))
+/* a chord completed on one pad since the last call (prev[s]: each controller slot's chord then, -1 not read). A
+   slot read for the first time (it just became one of the menu's pads, or its pad came back) is only noted: a
+   chord already held there is not a new press, and neither is one on another pad that SDL opened in the same slot
+   between two reads (its generation changed: Codex) */
+typedef struct { int prev[4]; unsigned gen[4]; } chord_state;
+static int chord_edge(const int b4[4], chord_state *st) {
+    int e = 0;
+    for (int s = 0; s < 4; s++) {
+        int c = b4[s] < 0 ? -1 : CHORD(b4[s]);
+        unsigned g = plat_sdlpad_gen((DWORD)s);
+        if (c == 1 && st->prev[s] == 0 && g == st->gen[s]) e = 1;
+        st->prev[s] = c; st->gen[s] = g;
+    }
+    return e;
+}
+static void chord_seed(const int b4[4], chord_state *st) {
+    for (int s = 0; s < 4; s++) { st->prev[s] = b4[s] < 0 ? -1 : CHORD(b4[s]); st->gen[s] = plat_sdlpad_gen((DWORD)s); }
+}
+static chord_state chord_prev; /* the menu's own: a chord closes it when one pad completes it */
 static int pad_actions(int *out, int max) {
-    int b = pad_menu_buttons(), n = 0, now = b & ~pad_prev;
+    int b4[4], b = pad_menu_buttons4(b4), n = 0, now = b & ~pad_prev;
     DWORD t = GetTickCount();
     int dirs = b & (XB_UP | XB_DOWN | XB_LEFT | XB_RIGHT);
     if (now & dirs) repeat_at = t + 350;
@@ -344,7 +367,9 @@ static int pad_actions(int *out, int max) {
     if (now & XB_LEFT && n < max) out[n++] = A_LEFT;
     if (now & XB_RIGHT && n < max) out[n++] = A_RIGHT;
     if (now & XB_A && n < max) out[n++] = A_OK;
-    if ((now & XB_B || ((b & (XB_BACK | XB_START)) == (XB_BACK | XB_START) && now & (XB_BACK | XB_START))) && n < max) out[n++] = A_BACK;
+    /* per pad edge: player 1's Start completes player 1's chord even while player 2 holds Start (Codex) */
+    int chord = chord_edge(b4, &chord_prev);
+    if ((now & XB_B || chord) && n < max) out[n++] = A_BACK;
     return n;
 }
 
@@ -387,7 +412,8 @@ static void run_menu(void) {
     for (int i = 0; i < IT_N; i++) if (settable(i)) opened_val[i] = get_val(i);
     snapshot();                             /* the panel is ready before it shows */
     g_menu_visible = 1;
-    pad_prev = pad_menu_buttons();          /* the buttons that opened it are not presses */
+    { int b4[4]; pad_prev = pad_menu_buttons4(b4);   /* the buttons (and chord) that opened it are not presses */
+      chord_seed(b4, &chord_prev); }
     LOG("menu: opened at frame %llu\n", (unsigned long long)g_frame);
     int done = 0;
     while (!done) {
@@ -482,13 +508,13 @@ void menu_vsync(void) {
     if (ntest < 0) test_load();
     if (ntest > 0 && g_frame == test_at) open_request = 1;
     if (g_turbo_cli || !gsgl_window_shown()) return;
-    int b = pad_menu_buttons();
-    static int combo_prev;
-    int combo = (b & (XB_BACK | XB_START)) == (XB_BACK | XB_START);
-    if (combo && !combo_prev) open_request = 1;
-    combo_prev = combo;
+    /* one pad's Select+Start, never two pads' merged; per controller slot, so a chord still held on one pad
+       does not stop the other pad's new chord (Codex) */
+    int b4[4]; pad_menu_buttons4(b4);
+    static chord_state combo_prev;
+    if (chord_edge(b4, &combo_prev)) open_request = 1;
     { int mc_saving(void); if (!open_request || mc_saving()) return; }   /* the pause would hold up a save (and Exit cut it off): the menu opens when it is done */
     open_request = 0;
     run_menu();
-    combo_prev = (pad_menu_buttons() & (XB_BACK | XB_START)) == (XB_BACK | XB_START);
+    pad_menu_buttons4(b4); chord_seed(b4, &combo_prev);
 }
