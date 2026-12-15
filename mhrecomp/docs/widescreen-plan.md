@@ -95,14 +95,19 @@ is the squeezed 640x448 frame; the pictures were stretched to the picture shape 
   gap is up to 15 % of the width.
 - Sky gap traced (2026-12-15, owner asked for a fix). The clouds are a sky box drawn by fn 1d1800 (camera
   *0x4a4238): 6 faces of 4x4 cells (5x5 points each, 0x448ba0; face directions 0x448b40). Its two tests are not
-  the cause: (1) a face is kept when dot(view axis, face direction) <= 0.004618 * (fov - 10) (fn 102870, ra
+  the cause: (1) a face is kept when dot(view axis, face direction) <= 0.0046154 (0x3b973c9d) * (fov - 10), about 0.369 at fov 90 (fn 102870, ra
   1d1a08): forcing every face through left the gap; making it drop every face removed all clouds, so this is the
-  sky; (2) a cell is kept unless its 4 corners share an outside clip bit (fn 276160 with local x cam+0x100,
-  which holds the Hor+ x scale, 0.5625 at 21:9): clearing those flags left the gap too. Left: the VU1 program that
-  draws the cells drops whole triangles, most likely ones with a corner behind the camera. At 21:9 the view's
-  top-left corner is about 63 degrees off the view axis, and reaches cells that cross the camera plane; at 16:9
-  (57 degrees) and 4:3 it does not. A fix means clipping in that VU1 program (gen_vu, game-specific). The gap shows
+  sky; (2) a cell is kept unless its 4 corners share an outside clip bit, bit 0x10 (+z) ignored (fn 276160 with local x cam+0x100,
+  which holds the Hor+ x scale, 0.5625 at 21:9): clearing those flags left the gap too. A third gate, a per-cell mask at obj+0x38 + face*256 + 0x54 read in
+  fn 1d1ea0, is cleared and set when cells load (fn 1ceb80, 1cf3a0, 1d0910) and looks independent of the view.
+  The EE draw path (fn 1d2670 -> 1d1800, fn 1d1ea0 -> 1d2530 / 1d2480 / 22b4b0) has no other view test, so the
+  triangles are lost after the EE: in the VU1 program (fn 1d1ea0 picks 'CubeSubdiv', 'NopLoop' or
+  'StripUnlitCode' by name), or as unclipped output with wrapped GS coordinates that gs_gl.c drops at the scissor.
+  Not proven directly (no GS or VU1 output count for a gap frame). Likely cause: triangles with a corner behind the
+  camera. The 21:9 view's corner is about 63 degrees off the view axis (16:9: 57, 4:3: 51); whether 16:9 can show
+  it depends on the cell sizes and the camera's pitch (not seen in 92 shots). A fix means clipping where these
+  triangles are drawn (gen_vu, game-specific). The gap shows
   the game's clear colour (110,135,161), a plain sky blue.
 - Test traps found here: a gamepad on this PC is read by headless runs through XInput (PAD_SDL=0 falls back to
-  it), so test mh2.ini files need `gamepad = 0`; the camera's address and the route move when that happens.
+  it), so test mh2.ini files need `gamepad = 0` (MENU_TEST still reads slot 0 while the menu is open, pad.c pad_menu_buttons4); the camera's address and the route move when that happens.
 
