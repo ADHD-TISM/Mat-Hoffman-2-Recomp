@@ -25,7 +25,7 @@ and a search of `runtime/` and `launcher/`. "Not found" means a search did not f
 | 14 | Disc handling | Partial | Reads `.iso`, raw `.bin` and `.cue` (volume descriptor check); the launcher checks the `SYSTEM.CNF` boot serial and the SHA-256 of the code pieces it takes from the disc, and caches what it found | `.chd`; a whole-disc known-dump table (Redump); distinct "bad dump" and "modified dump" messages |
 | 15 | Logging and crashes | Partial | `mh2.log` in the game folder (launchers keep the previous runs); each run also writes `%LOCALAPPDATA%\MatHoffman2Recomp\logs\mh2-<date>-<time>-<pid>.log`, newest 10 kept; the profile folder is written as `%USERPROFILE%`; a crash writes a report on this PC only, next to the run's log: `<run>-crash.txt` (version, error, module+offset, frame), a MiniDumpNormal `<run>-crash.dmp` (made on a helper thread, 10 s at most) and `<run>-mh2.ini`, logs CRASH lines and shows a box naming them (contents, and that reporting is the player's choice; Ctrl+C copies it); newest 10 runs kept; menu: Open log folder, Copy log (the end of this run's log, 1 MB at most, from a whole line); log levels (`log_level` = normal / verbose, `--log-level`; RecompLauncher "Log detail") | Dump opened in a debugger with symbols not checked |
 | 16 | Regression tests | Partial | `--turbo`, `PAD_SCRIPT`/`PAD2_SCRIPT`, `GS_SHOT` dumps, `VU_CHECK`, `CRASH_TEST`, `MENU_TEST`, soak scripts; the exit report lists slow frames, the worst frames and present gaps | A golden-image compare tool; a stored replay per level; a 99th-percentile regression threshold |
-| 17 | Config versioning | Done | `config_version = 1`; older files are backed up to `mh2.ini.v<N>.bak` and migrated one step at a time (steps kept in `config.c`); a newer version is read and left alone; every value checked: out of range clamped to the nearest valid value, unreadable values keep the default, unknown keys logged | — |
+| 17 | Config versioning | Done | `config_version = 2`; older files are backed up to `mh2.ini.v<N>.bak` and migrated one step at a time (steps kept in `config.c`); a newer version is read and left alone; every value checked: out of range clamped to the nearest valid value, unreadable values keep the default, unknown keys logged | — |
 | 18 | Licences | Done | MIT `LICENSE`; release zips carry `THIRD_PARTY_NOTICES.txt` with the embedded Python's licence; `mhrecomp/THIRD_PARTY_LICENSES.md` lists every part in `mh2.exe` (mingw-w64 runtime, LLVM compiler-rt) and FSR 1, with versions and licence texts, and SDL 3; About page in the pause menu (version, licences) | — |
 
 ## P1 and P2
@@ -59,7 +59,8 @@ In this order. Section 4 first: the user named graphics upscaling a main item (2
 2. The other open P0 items, smallest first: config versioning (17, done 2026-12-12), third-party licence list (18, done 2026-12-12; About page done 2026-12-14),
    `skip_intro = after_first` (13, done 2026-12-12), logging (15, done 2026-12-12 except log levels; Copy log done 2026-12-14), menu Undo / Reset (1, done 2026-12-12), widescreen (5, large).
 3. Done 2026-12-14: launcher version bumped (`LAUNCHER_VERSION` 5 in `launcher/mh2launcher.py`, `launcher_version` 2 in
-   `launcher/game.json`), with the SDL pad change.
+   `launcher/game.json`), with the SDL pad change. Bumped again 2026-12-15 to 6 and 3: the launchers changed after
+   version 5 (dead zone, version in the title, log levels), and v0.1.2 shipped 4 and 1.
 
 Each item is one commit, tested, reviewed by Codex, with 1x output byte-exact on a reference route.
 Reference check: run the same scripted route with the old and the new build at `--scale 1` with `gs_thread = 0` in

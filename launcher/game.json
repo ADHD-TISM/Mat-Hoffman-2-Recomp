@@ -1,6 +1,6 @@
 {
  "comment": "Game profile for ps2launcher.py (the generic PS2 recomp launcher, shared with WRC) and mkmanifest.py (writes recomplauncher.json). Everything game-specific lives here.",
- "launcher_version": "2",
+ "launcher_version": "3",
  "name": "Mat Hoffman's Pro BMX 2",
  "program": "Mat Hoffman Pro BMX 2",
  "runner": "python",

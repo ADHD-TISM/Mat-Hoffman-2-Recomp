@@ -40,7 +40,7 @@ from concurrent.futures import ThreadPoolExecutor
 # The project's online home (GitHub "owner/name"). Empty while it is not published:
 # the launcher then uses the mhrecomp folder next to it and Update says so.
 REPO = "ADHD-TISM/Mat-Hoffman-2-Recomp"
-LAUNCHER_VERSION = "5"
+LAUNCHER_VERSION = "6"
 
 GAME_NAME = "Mat Hoffman's Pro BMX 2"
 DISC_DIR = GAME_NAME        # the folder next to the launcher where people put their disc image
