@@ -27,8 +27,8 @@ Oklahoma City 53 slow frames in 7200; Chicago 45 in 12540 with 10 audio
 underruns after the speed work. 41 VU1 programs recompiled, VU_CHECK clean.
 Hand play by the user started 2026-11-23 (found 0x119a40 and 0x26eea0, both
 fixed). Not yet tried: the other 6 cities, secret levels, park editor, most
-of multiplayer. Widescreen has no 3D hook in this game (the option gives no
-wider view).
+of multiplayer. Widescreen: no 3D hook then (2026-11-24); Hor+ since 2026-12-12
+(see Widescreen Hor+).
 
 Scripted route (turbo, vblank numbers): `3600:start` skips the intro video,
 `3900:start` leaves the title, then X every 250 frames from 4300 walks road
@@ -845,4 +845,4 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   cull gap seen at 32:9 in the warehouse; movies keep the 3D camera running, the pause screen stops it.
 - Test runs: the disc folder argument becomes the working directory, so mh2.ini, memcard\ and the one-copy lock
   are read there. Give each headless run its own folder (with SLUS_203.35 and mh2.ini) and `--image <iso>`;
-  a second run on the same folder stops with "another copy of the game is running from this folder" (and shows a message box when a window is open).
+  a second run on the same folder stops with "another copy of the game is running from this folder" (and shows a message box unless headless).

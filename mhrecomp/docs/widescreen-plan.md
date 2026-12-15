@@ -15,7 +15,7 @@ and 0.5714 with the old 4/7, y unchanged). Each present carries the ratio its fr
 - Dave Mirra 2 (another engine, same runtime) got Hor+ from two hooks: the camera aspect when a camera is made,
   and the view-frustum builder (culling). Its notes: Dave Mirra `bmx2recomp/NOTES.md`, "Widescreen (2026-11-21)".
 - MH2's EE code loads 4:3-type constants (0.75 = 0x3f400000, 1.33 = 0x3faa0000) in about 20 places
-  (gen/code_000..006.c). One of them is likely the projection's aspect.
+  (gen/code_000..006.c). (Step 2 found the projection copy instead: fn 109700 from fn 1c5700.)
 
 ## Steps
 
