@@ -316,7 +316,7 @@ int ws_active(void) { return g_ws_active < 0 ? g_cfg.widescreen : g_ws_active; }
  * (fn 1ec5f0 -> the library perspective fn 36c230) into a stack matrix and copies it to cam+0x80 with the matrix
  * copy fn 109700(dst = cam+0x80, src), returning to 1c5780; the VU1 programs take the projection from there (VU1
  * quadwords 8-11: x 1.0, y 4/3 for the 640x448 screen). The hook scales the source's x (row 0, column 0) by 3/4
- * for 16:9 or 4/7 for 21:9 before that copy, for cameras of the full 640x448 screen (fn 20d400 stores the screen's
+ * for 16:9 or 9/16 for 21:9 (64:27, the shape gs_gl.c view_size presents) before that copy, for cameras of the full 640x448 screen (fn 20d400 stores the screen's
  * edges at cam+0x328/0x32c: 2048 -+ 320, and cam+0x330/0x334: 2048 -+ 224, read back from memory):
  * the vertical view stays and the sides widen, and the picture is presented at that ratio (gs_gl.c view_size).
  * Other cameras (256x256 render targets) are left alone. Not done yet: culling at the new edges, the HUD and
@@ -435,7 +435,7 @@ int ee_hook(u32 a) {
     if (a == 0x00109700u) {   /* matrix copy (dst, src); from a camera update (ra 1c5780, s0 = the camera): Hor+ */
         if (GW(31) == 0x001c5780u && ws_cam_full(GW(16))) {
             int w = ws_active();
-            if (w) { fr x; x.u = mr32(GW(5)); x.f *= w == 2 ? 4.0f / 7.0f : 0.75f; mw32(GW(5), x.u); }
+            if (w) { fr x; x.u = mr32(GW(5)); x.f *= w == 2 ? 9.0f / 16.0f : 0.75f; mw32(GW(5), x.u); }
             g_ws_drawn = w;   /* the present shows this frame at its own ratio, also when paused */
         }
         return 0;

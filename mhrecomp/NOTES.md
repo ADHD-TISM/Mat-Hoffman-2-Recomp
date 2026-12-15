@@ -665,7 +665,7 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
 ## Widescreen Hor+ (2026-12-12)
 - `widescreen = 0 | 1 (16:9) | 21:9`. The camera update fn 1c5700 builds the projection each game frame (fn 1ec5f0 ->
   library fn 36c230) and copies it to cam+0x80 with the matrix copy fn 109700 (returns to 1c5780; s0 = camera). VU1
-  quadwords 8-11 get it: x 1.0, y 4/3 for 640x448. Hook (main.c, HOOKS 0x109700): x *= 3/4 or 4/7 before that copy,
+  quadwords 8-11 get it: x 1.0, y 4/3 for 640x448. Hook (main.c, HOOKS 0x109700): x *= 3/4 or 9/16 (4/7 until 2026-12-15: 7:3, 1.6 % narrower than the 64:27 picture) before that copy,
   for cameras whose screen edges at cam+0x328/0x32c (x) and 0x330/0x334 (y) span 640x448. The picture is presented
   at 16:9 or 64:27 (gs_gl.c view_size). Each present carries the ratio its frame was drawn with (gs.c: priv[31] of the
   present copy, latched at the game's DISPFB flip), so a queued frame or the paused menu keeps its shape.
@@ -845,4 +845,4 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   cull gap seen at 32:9 in the warehouse; movies keep the 3D camera running, the pause screen stops it.
 - Test runs: the disc folder argument becomes the working directory, so mh2.ini, memcard\ and the one-copy lock
   are read there. Give each headless run its own folder (with SLUS_203.35 and mh2.ini) and `--image <iso>`;
-  three runs on one disc folder stop with "another copy of the game is running from this folder".
+  a second run on the same folder stops with "another copy of the game is running from this folder" (a box with a window).
