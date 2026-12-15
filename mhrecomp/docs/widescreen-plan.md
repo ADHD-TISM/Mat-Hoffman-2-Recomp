@@ -93,8 +93,8 @@ is the squeezed 640x448 frame; the pictures were stretched to the picture shape 
 - Culling at 21:9 (decision 4: shots first). Boston: no gap in 46 shots. San Francisco: sky missing at the left
   edge in 21 of 92 shots (up to 21 of 638 px, the clear colour shows); 16:9 has none; at 32:9 (scratch build) the
   gap is up to 15 % of the width.
-- Sky gap traced (2026-12-15, owner asked for a fix; not fixed). The clouds are a sky box: fn 1d2670 -> fn 1d1800
-  (visibility) and fn 1d1ea0 (draw; VU1 programs 'StripUnlitCode', or 'CubeSubdiv' / 'NopLoop' by flags at
+- Sky gap traced (2026-12-15, owner asked for a fix; not fixed). The clouds are a sky box: fn 1d2670 calls fn 1d0910 (grid,
+  when *0x448b20 != 0) and fn 1d1800 (visibility); fn 252190 calls fn 1d1ea0 (draw; VU1 programs 'StripUnlitCode', or 'CubeSubdiv' / 'NopLoop' by flags at
   0x3f0d90 / 0x496c10). 6 faces of 4x4 cells; 5x5 points per face at 0x448ba0 (built by fn 1d0910: a cube 2 x 25600
   wide around the sky position *(obj+0x38)+0x10, which follows the camera across the ground); face directions at
   0x448b40. A cell is drawn when its bit is set in two masks (cells base *(obj+0x38) + face * 256): +0x138, set by
@@ -107,12 +107,14 @@ is the squeezed 640x448 frame; the pictures were stretched to the picture shape 
   the horizon is the game's own look (seen at 4:3 too). The 21:9 gap is above the band, at the top-left, where the
   cells have clouds and textures: they are lost after the EE. Forcing the face test through and clearing the corner
   clip flags changed nothing, so the EE gates are not the cause. Likely: these cells have an edge in the camera's
-  plane (90 degrees off the view axis, w about 0) and the VU1 program drops their triangles; the 21:9 view's corner
-  (about 63 degrees off the axis; 16:9 57, 4:3 51) reaches the cell that runs out to that edge. Not proven directly
-  (no VU1 or GS triangle count for that cell). Forcing 'CubeSubdiv' (0x3f0d90 = 1) hung the game.
-  Fix options, not built: clipping for these triangles in the VU1 path (large, game-specific); or shifting the sky
-  box forward at 21:9 so that edge is in front of the camera (about 4000 of 25600 needed for the guard band: the
-  clouds ahead would look about 15-20 % closer).
+  plane, or just in front of it (w small, |x| / w past the clip limit of about 9.6 from cam+0x2a0 = cam+0x80 with
+  x times cam+0x344 and y times cam+0x348), and the VU1 program drops their triangles; the 21:9 view's corner
+  (about 63 degrees off the axis; 16:9 57, 4:3 51) reaches such a cell. Not proven directly (no VU1 or GS triangle
+  count for that cell). A reviewer's model of the box suggests 16:9 can hit it too with the camera tilted about 10
+  degrees: not seen in 92 shots, not tested. Forcing 'CubeSubdiv' (0x3f0d90 = 1) hung the game.
+  Fix, not built: clipping or splitting these triangles where they are drawn (VU1 path; large, game-specific).
+  Moving the box does not help: it is fixed to the world axes with grid lines every 12800, so some edge always
+  comes near w = 0 at some camera turn (the same model: fewer failing cells with a shift, never none).
 - Test traps found here: a gamepad on this PC is read by headless runs through XInput (PAD_SDL=0 falls back to
   it), so test mh2.ini files need `gamepad = 0` (MENU_TEST still reads slot 0 while the menu is open, pad.c pad_menu_buttons4); the camera's address and the route move when that happens.
 
