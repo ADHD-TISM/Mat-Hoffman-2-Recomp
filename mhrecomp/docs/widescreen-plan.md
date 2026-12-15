@@ -93,21 +93,19 @@ is the squeezed 640x448 frame; the pictures were stretched to the picture shape 
 - Culling at 21:9 (decision 4: shots first). Boston: no gap in 46 shots. San Francisco: sky missing at the left
   edge in 21 of 92 shots (up to 21 of 638 px, the clear colour shows); 16:9 has none; at 32:9 (scratch build) the
   gap is up to 15 % of the width.
-- Sky gap traced (2026-12-15, owner asked for a fix). The clouds are a sky box drawn by fn 1d1800 (camera
-  *0x4a4238): 6 faces of 4x4 cells (5x5 points each, 0x448ba0; face directions 0x448b40). Its two tests are not
-  the cause: (1) a face is kept when dot(view axis, face direction) <= 0.0046154 (0x3b973c9d) * (fov - 10), about 0.369 at fov 90 (fn 102870, ra
-  1d1a08): forcing every face through left the gap; making it drop every face removed all clouds, so this is the
-  sky; (2) a cell is kept unless its 4 corners share an outside clip bit, bit 0x10 (+z) ignored (fn 276160 with local x cam+0x100,
-  which holds the Hor+ x scale, 0.5625 at 21:9): clearing those flags left the gap too. A third gate, a per-cell mask at obj+0x38 + face*256 + 0x54 read in
-  fn 1d1ea0, is cleared and set when cells load (fn 1ceb80, 1cf3a0, 1d0910) and looks independent of the view.
-  The EE draw path (fn 1d2670 -> 1d1800, fn 1d1ea0 -> 1d2530 / 1d2480 / 22b4b0) has no other view test, so the
-  triangles are lost after the EE: in the VU1 program (fn 1d1ea0 picks 'CubeSubdiv', 'NopLoop' or
-  'StripUnlitCode' by name), or as unclipped output with wrapped GS coordinates that gs_gl.c drops at the scissor.
-  Not proven directly (no GS or VU1 output count for a gap frame). Likely cause: triangles with a corner behind the
-  camera. The 21:9 view's corner is about 63 degrees off the view axis (16:9: 57, 4:3: 51); whether 16:9 can show
-  it depends on the cell sizes and the camera's pitch (not seen in 92 shots). A fix means clipping where these
-  triangles are drawn (gen_vu, game-specific). The gap shows
-  the game's clear colour (110,135,161), a plain sky blue.
+- Sky gap traced (2026-12-15, owner asked for a fix): not a culling bug; the game's sky has no clouds there.
+  The clouds are a sky box drawn by fn 1d1800 / fn 1d1ea0 (camera *0x4a4238): 6 faces of 4x4 cells, 25 points
+  per face at 0x448ba0 (a cube 2 x 25600 wide around the sky object's position), face directions at 0x448b40. A
+  cell is drawn when its bit is set in two masks per face (cells base = *(obj+0x38) + face * 256): +0x138, set by
+  fn 1d1800 from a face angle test and the cells' corner clip flags (which use cam+0x100, Hor+ included), and
+  +0x54, the cells that have clouds, read from the level file (fn 1ced70 reads it into obj+0x54). In San Francisco
+  the content masks are: the 4 side faces 00ff (rows 0-1: from the cube's middle height down), the top face ffff,
+  the bottom face 0000. The upper half of each side face is empty, and the game's clear colour (110,135,161, a
+  plain sky blue) shows there. Toward a corner of the box the cloud band's top edge drops in perspective, and the
+  21:9 view's top-left corner reaches that empty area (frame 6400: 74 sky triangles, the band ends inside the
+  picture at the left). Checks: forcing the face test through, or clearing the corner clip flags, changed nothing
+  (the empty cells have no geometry); 4:3 frames show the same clear colour under the band near the horizon.
+  A fix would mean sky the game does not have (cloud cells for the empty half, or a painted fill): not built.
 - Test traps found here: a gamepad on this PC is read by headless runs through XInput (PAD_SDL=0 falls back to
   it), so test mh2.ini files need `gamepad = 0` (MENU_TEST still reads slot 0 while the menu is open, pad.c pad_menu_buttons4); the camera's address and the route move when that happens.
 
