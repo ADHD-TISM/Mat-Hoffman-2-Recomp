@@ -854,8 +854,11 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
 - Checked: headless 16:9 and 21:9 shots of the menus, the loading screen, the ride, Boston and San Francisco; window
   runs on the Dell with the graphics thread on (16:9 1x, 21:9 2x, GS_SHOT_WINDOW): movie with side bars, HUD in the
   middle, the challenge screens' bands across the width; MENU_TEST down, down, right, back saved `hud = stretch`.
-- Headless test runs read the real keyboard (pad.c GetAsyncKeyState): a key pressed on this PC during a run
-  changed one route (a boot movie skipped). A run that differs from the reference: repeat it before blaming the code.
+- Headless test runs read a real gamepad: with PAD_SDL=0 pad.c falls back to XInput, and a pad in use on this PC
+  changed routes (a boot movie skipped, a menu taken). Test mh2.ini files need `gamepad = 0`. (The keyboard is
+  read only while the game window has focus.)
+- San Francisco sky gap at 21:9: traced to the VU1 sky-box program dropping triangles (docs/widescreen-plan.md
+  "Sky gap traced"); not fixed.
 - Not checked: the other riders' road-trip videos and CREDITS (listed as full-screen by name only), above 2x, a
   real pad, a 16:10 or 32:9 monitor.
 
