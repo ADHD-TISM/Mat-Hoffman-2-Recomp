@@ -93,19 +93,26 @@ is the squeezed 640x448 frame; the pictures were stretched to the picture shape 
 - Culling at 21:9 (decision 4: shots first). Boston: no gap in 46 shots. San Francisco: sky missing at the left
   edge in 21 of 92 shots (up to 21 of 638 px, the clear colour shows); 16:9 has none; at 32:9 (scratch build) the
   gap is up to 15 % of the width.
-- Sky gap traced (2026-12-15, owner asked for a fix): not a culling bug; the game's sky has no clouds there.
-  The clouds are a sky box drawn by fn 1d1800 / fn 1d1ea0 (camera *0x4a4238): 6 faces of 4x4 cells, 25 points
-  per face at 0x448ba0 (a cube 2 x 25600 wide around the sky object's position), face directions at 0x448b40. A
-  cell is drawn when its bit is set in two masks per face (cells base = *(obj+0x38) + face * 256): +0x138, set by
-  fn 1d1800 from a face angle test and the cells' corner clip flags (which use cam+0x100, Hor+ included), and
-  +0x54, the cells that have clouds, read from the level file (fn 1ced70 reads it into obj+0x54). In San Francisco
-  the content masks are: the 4 side faces 00ff (rows 0-1: from the cube's middle height down), the top face ffff,
-  the bottom face 0000. The upper half of each side face is empty, and the game's clear colour (110,135,161, a
-  plain sky blue) shows there. Toward a corner of the box the cloud band's top edge drops in perspective, and the
-  21:9 view's top-left corner reaches that empty area (frame 6400: 74 sky triangles, the band ends inside the
-  picture at the left). Checks: forcing the face test through, or clearing the corner clip flags, changed nothing
-  (the empty cells have no geometry); 4:3 frames show the same clear colour under the band near the horizon.
-  A fix would mean sky the game does not have (cloud cells for the empty half, or a painted fill): not built.
+- Sky gap traced (2026-12-15, owner asked for a fix; not fixed). The clouds are a sky box: fn 1d2670 -> fn 1d1800
+  (visibility) and fn 1d1ea0 (draw; VU1 programs 'StripUnlitCode', or 'CubeSubdiv' / 'NopLoop' by flags at
+  0x3f0d90 / 0x496c10). 6 faces of 4x4 cells; 5x5 points per face at 0x448ba0 (built by fn 1d0910: a cube 2 x 25600
+  wide around the sky position *(obj+0x38)+0x10, which follows the camera across the ground); face directions at
+  0x448b40. A cell is drawn when its bit is set in two masks (cells base *(obj+0x38) + face * 256): +0x138, set by
+  fn 1d1800 from a face test (dot(view axis, face direction) <= 0.0046154 * (fov - 10), fn 102870, ra 1d1a08) and the
+  cell's 4 corner clip flags (fn 276160 with cam+0x100, Hor+ included; bit 0x10 ignored); and +0x54, read from the
+  level stream (*0x449760) by fn 1cecc0 (at 1ced70). Each cell has a texture pointer at +0x58 + 4 * cell.
+  San Francisco, frame 6400: +y is up (camera y 25.8, sky position y 1049.8). Content: the 4 side faces 00ff (rows
+  0-1, from the cube's middle height up), the top face (face 4, at y +25600) ffff, the bottom face 0000; the empty
+  cells have null texture pointers. So the clear colour (110,135,161, a plain sky blue) below the cloud band near
+  the horizon is the game's own look (seen at 4:3 too). The 21:9 gap is above the band, at the top-left, where the
+  cells have clouds and textures: they are lost after the EE. Forcing the face test through and clearing the corner
+  clip flags changed nothing, so the EE gates are not the cause. Likely: these cells have an edge in the camera's
+  plane (90 degrees off the view axis, w about 0) and the VU1 program drops their triangles; the 21:9 view's corner
+  (about 63 degrees off the axis; 16:9 57, 4:3 51) reaches the cell that runs out to that edge. Not proven directly
+  (no VU1 or GS triangle count for that cell). Forcing 'CubeSubdiv' (0x3f0d90 = 1) hung the game.
+  Fix options, not built: clipping for these triangles in the VU1 path (large, game-specific); or shifting the sky
+  box forward at 21:9 so that edge is in front of the camera (about 4000 of 25600 needed for the guard band: the
+  clouds ahead would look about 15-20 % closer).
 - Test traps found here: a gamepad on this PC is read by headless runs through XInput (PAD_SDL=0 falls back to
   it), so test mh2.ini files need `gamepad = 0` (MENU_TEST still reads slot 0 while the menu is open, pad.c pad_menu_buttons4); the camera's address and the route move when that happens.
 

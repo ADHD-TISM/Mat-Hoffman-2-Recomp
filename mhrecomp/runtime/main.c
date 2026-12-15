@@ -320,7 +320,7 @@ int ws_active(void) { return g_ws_active < 0 ? g_cfg.widescreen : g_ws_active; }
  * edges at cam+0x328/0x32c: 2048 -+ 320, and cam+0x330/0x334: 2048 -+ 224, read back from memory):
  * the vertical view stays and the sides widen, and the picture is presented at that ratio (gs_gl.c view_size).
  * Other cameras (256x256 render targets) are left alone. The HUD and menus keep their shape (gs_gl.c hud_k), full-
- * screen movies are shown at 4:3 (gs.c, cdvd.c). 21:9 can show sky the game left empty (docs/widescreen-plan.md). */
+ * screen movies are shown at 4:3 (gs.c, cdvd.c). Not done: a sky gap at 21:9 in San Francisco (docs/widescreen-plan.md). */
 static int ws_cam_full(u32 cam) {
     fr x0, x1, y0, y1; x0.u = mr32(cam + 0x328); x1.u = mr32(cam + 0x32c); y0.u = mr32(cam + 0x330); y1.u = mr32(cam + 0x334);
     return x1.f - x0.f == 640.0f && y1.f - y0.f == 448.0f;
