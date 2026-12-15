@@ -1,0 +1,81 @@
+name: Something broke
+description: "A crash, a freeze, a wrong picture or sound, or anything else that does not work in Mat Hoffman's Pro BMX 2."
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. One problem per report. The log is the most useful part: without it, most problems cannot be found.
+        For a gamepad that works wrong, use the Controller report form instead.
+  - type: input
+    id: version
+    attributes:
+      label: Game version
+      description: The release you installed, as shown in RecompLauncher, in the window title or on the release page.
+      placeholder: "v0.1.2"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install it?
+      options:
+        - RecompLauncher
+        - Zip from the GitHub release page
+        - Built it myself
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What went wrong?
+      options:
+        - It does not start
+        - It crashed or closed by itself
+        - It froze
+        - The picture looks wrong
+        - The sound is wrong
+        - It runs slowly or stutters
+        - Saves or settings
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead. Screenshots or a short clip help a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where in the game, and does it happen again?
+      description: The menu, level or event, and the steps that make it happen again. Write "once" if it happened only once.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        In the game menu, choose **Game > Copy log**, then paste here. Or attach `game\mh2.log`.
+        If the game crashed, attach its crash report (`-crash.txt` and `-crash.dmp`), or `mh2_crash.txt` and `mh2_crash.dmp` in the game folder.
+        Read it before posting and remove anything private.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: pc
+    attributes:
+      label: Your PC
+      description: System, graphics card and processor.
+      placeholder: "Windows 11, RTX 3070, Ryzen 5 5600X"
+    validations:
+      required: true
+  - type: input
+    id: settings
+    attributes:
+      label: Settings you changed
+      description: For example resolution scale, widescreen, renderer, frame rate. Leave empty if you changed none.
