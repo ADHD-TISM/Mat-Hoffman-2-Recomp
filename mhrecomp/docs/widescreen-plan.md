@@ -1,6 +1,8 @@
 # Widescreen plan (checklist section 5), 2026-12-12
 
-Status: steps 1 and 2 done 2026-12-12 (approved: 16:9 and 21:9 first). Steps 3 to 6 wait; the HUD approach is the user's choice.
+Status: steps 1 and 2 done 2026-12-12 (approved: 16:9 and 21:9 first). 2026-12-15, the owner chose: HUD option A2
+(2D kept at 4:3 shape in the middle, `hud = center | stretch`), movies at 4:3 found by their file, loading screens
+follow the HUD rule, culling: shots of outdoor levels first. Built 2026-12-15: steps 5 and 6 (see "Built 2026-12-15").
 
 Found in step 1: the camera update fn 1c5700 builds the projection each game frame and copies it to cam+0x80 with
 fn 109700 (return address 1c5780); VU1 reads x 1.0 / y 4/3 from there. Step 2: a hook on fn 109700 scales x by 3/4
@@ -68,3 +70,28 @@ is the squeezed 640x448 frame; the pictures were stretched to the picture shape 
     against a list of the full-screen movie files (the boot movies are found this way already, `g_boot_stream`).
     Which files are drawn full screen and which on a TV in the scene (likely `*STILL.PSS`, and the title TV) is
     not yet known.
+
+## Built 2026-12-15 (steps 5 and 6) and the outdoor culling shots
+
+- HUD and menus (gs_gl.c is_hud_draw, hud_k). A 2D draw is one that is flat (one Q, one depth) in the top 4096
+  depths of the 24-bit range on the 640-wide frame: menus draw at 0xffffff, the ride's HUD at 0xfffff9-0xfffffe;
+  the 3D stayed under about 0x260000 in the survey (menus, road trip, Oklahoma City, Boston, San Francisco). Its x is
+  pulled toward the middle by 3/4 (16:9) or 9/16 (21:9). Left as they are: draws across the whole width, and tiles of
+  a bar that touch an edge with the other tiles of their row (same top and bottom, 64 px at most; the challenge
+  screens' letterbox bands are 128-px tiles). The squeeze is sent to the graphics thread in order with the draws
+  (gsthread.c C_HUD) by gs.c gs_hud_update, from the camera hook and each vsync; none with `hud = stretch` or during
+  a full-screen movie.
+- Movies (cdvd.c ui_file_at, ui_full_movie; gs.c). Each CD stream start is matched to its file in \TRACKS\UI and
+  logged ("cdvd: stream starts MATOKL.PSS ... a full-screen movie"). Full screen, by a list: ACTIVIS, RAINBOW, INTRO,
+  CREDITS and the riders' road-trip videos (COR/JOE/KEV/MAT/MIK/NAT/RIC/RUB/SET/SIM + OKL/CHIC/LANG/LVEG/NORL/PORT/
+  BOST/HAW/FIN). The city previews (OKLAHOMA.PSS ...) play on the bus windscreen in level select and stay as they are.
+  While a listed movie plays, frames are presented at 4:3 with side bars. A movie not listed is only stretched.
+  Seen: the 3 boot movies and MATOKL full screen, OKLAHOMA on the windscreen; the other riders' videos, CREDITS and
+  BIGRAMP / DAYFLAT / HPH / KELLY / PARKLVL / TIKIBATL / *STILL were not played.
+- Loading screens: a full-screen picture drawn across the whole width, so it stays stretched (the text on it is 2D
+  and keeps its shape).
+- Culling at 21:9 (decision 4: shots first). Boston: no gap in 46 shots. San Francisco: sky missing at the left
+  edge in 21 of 92 shots (up to 21 of 638 px, the clear colour shows); 16:9 has none; at 32:9 (scratch build) the
+  gap is up to 15 % of the width. Some sky pieces are likely culled by a test that does not use the widened
+  projection. Not traced.
+

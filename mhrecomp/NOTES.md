@@ -846,3 +846,16 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
 - Test runs: the disc folder argument becomes the working directory, so mh2.ini, memcard\ and the one-copy lock
   are read there. Give each headless run its own folder (with SLUS_203.35 and mh2.ini) and `--image <iso>`;
   a second run on the same folder stops with "another copy of the game is running from this folder" (and shows a message box unless headless).
+
+## Widescreen HUD and movies (2026-12-15)
+- Owner's choice: the 2D keeps its 4:3 shape in the middle (`hud = center`, default; `stretch` = as before; menu
+  row "HUD and menus", mh2.ini, old launcher), full-screen movies at 4:3. Details: docs/widescreen-plan.md "Built
+  2026-12-15". Widescreen off: 1x reference 26 of 26 shots identical (gs_thread = 0).
+- Checked: headless 16:9 and 21:9 shots of the menus, the loading screen, the ride, Boston and San Francisco; window
+  runs on the Dell with the graphics thread on (16:9 1x, 21:9 2x, GS_SHOT_WINDOW): movie with side bars, HUD in the
+  middle, the challenge screens' bands across the width; MENU_TEST down, down, right, back saved `hud = stretch`.
+- Headless test runs read the real keyboard (pad.c GetAsyncKeyState): a key pressed on this PC during a run
+  changed one route (a boot movie skipped). A run that differs from the reference: repeat it before blaming the code.
+- Not checked: the other riders' road-trip videos and CREDITS (listed as full-screen by name only), above 2x, a
+  real pad, a 16:10 or 32:9 monitor.
+

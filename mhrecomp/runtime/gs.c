@@ -5,6 +5,7 @@
  * and the back end keeps it coherent with its render targets. */
 #include "rt.h"
 #include "gs.h"
+#include "config.h"
 #include <stdlib.h>
 #include <math.h>
 #include <time.h>
@@ -641,7 +642,16 @@ void gs_present_from(const u64 *priv) {
 static int last_ws = -1, flip_ws = -1;
 /* the game flips DISPFB when a frame is done: that frame was drawn with the ratio of the projection made before
    it, which is g_ws_drawn now (a camera update for the next frame comes after the flip) */
-void gs_dispfb_written(void) { extern volatile int g_ws_drawn; flip_ws = g_ws_drawn; }
+void gs_dispfb_written(void) { extern volatile int g_ws_drawn, g_movie_full; flip_ws = g_movie_full ? 0 : g_ws_drawn; }
+/* the HUD squeeze for the draws that follow (gs_gl.c hud_k): the ratio the frame is drawn with, none with
+   hud = stretch or during a full-screen movie; sent to the graphics thread only when it changes. EE side:
+   main.c's camera hook and gs_vsync. */
+void gs_hud_update(void) {
+    extern int ws_active(void); extern volatile int g_ws_drawn, g_movie_full; void gst_hud(int ws);
+    static int sent = -1;
+    int w = g_cfg.hud_stretch || g_movie_full ? 0 : g_ws_drawn >= 0 ? g_ws_drawn : ws_active();
+    if (w != sent) { sent = w; gst_hud(w); }
+}
 static void present_tagged(int ws) {
     u64 p[0x20]; memcpy(p, gs_priv, sizeof p);
     p[31] = (u64)(ws + 1);
@@ -661,8 +671,12 @@ void gif_dma(const u8 *p, u32 nqw, int path) {
 
 void gs_vsync(void) {
     {   extern int ws_active(void); extern volatile int g_ws_drawn;
-        int d = flip_ws >= 0 ? flip_ws : g_ws_drawn; last_ws = d >= 0 ? d : ws_active();
+        /* a full-screen movie (cdvd.c g_movie_full, the CD stream plays one) is shown at 4:3 with bars at the sides:
+           it was made for 4:3, and the 3D camera keeps running under it, so g_ws_drawn would say wide */
+        extern volatile int g_movie_full;
+        int d = g_movie_full ? 0 : flip_ws >= 0 ? flip_ws : g_ws_drawn; last_ws = d >= 0 ? d : ws_active();
         present_tagged(last_ws);
+        gs_hud_update();
     }
     gsgl_pump();
     {   /* LOG_GS_FROM=<frame> LOG_GS_LEVEL=<n> [LOG_VIF_LEVEL=<n>]: switch GS (and VIF) logging on late */

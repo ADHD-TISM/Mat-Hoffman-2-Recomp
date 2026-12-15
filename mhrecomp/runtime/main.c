@@ -319,8 +319,8 @@ int ws_active(void) { return g_ws_active < 0 ? g_cfg.widescreen : g_ws_active; }
  * for 16:9 or 9/16 for 21:9 (64:27, the shape gs_gl.c view_size presents) before that copy, for cameras of the full 640x448 screen (fn 20d400 stores the screen's
  * edges at cam+0x328/0x32c: 2048 -+ 320, and cam+0x330/0x334: 2048 -+ 224, read back from memory):
  * the vertical view stays and the sides widen, and the picture is presented at that ratio (gs_gl.c view_size).
- * Other cameras (256x256 render targets) are left alone. Not done yet: culling at the new edges, the HUD and
- * movies (stretched). */
+ * Other cameras (256x256 render targets) are left alone. The HUD and menus keep their shape (gs_gl.c hud_k), full-
+ * screen movies are shown at 4:3 (gs.c, cdvd.c). Not done: some sky culling at 21:9 (docs/widescreen-plan.md). */
 static int ws_cam_full(u32 cam) {
     fr x0, x1, y0, y1; x0.u = mr32(cam + 0x328); x1.u = mr32(cam + 0x32c); y0.u = mr32(cam + 0x330); y1.u = mr32(cam + 0x334);
     return x1.f - x0.f == 640.0f && y1.f - y0.f == 448.0f;
@@ -437,6 +437,7 @@ int ee_hook(u32 a) {
             int w = ws_active();
             if (w) { fr x; x.u = mr32(GW(5)); x.f *= w == 2 ? 9.0f / 16.0f : 0.75f; mw32(GW(5), x.u); }
             g_ws_drawn = w;   /* the present shows this frame at its own ratio, also when paused */
+            { void gs_hud_update(void); gs_hud_update(); }   /* and its HUD is squeezed to match (hud = center) */
         }
         return 0;
     }

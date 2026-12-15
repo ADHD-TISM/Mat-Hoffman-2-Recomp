@@ -960,6 +960,47 @@ static GLint vbo_put(const gs_vertex *v, u32 n) {
     return first;
 }
 
+/* HUD and menus with widescreen (mh2.ini hud = center): the game draws its 2D into the 640-wide frame that the
+ * present widens to 16:9 or 21:9, so it would come out stretched. hud_k pulls each 2D draw toward the middle by
+ * 4:3 / the picture's ratio, so it keeps its shape inside a 4:3 box in the centre. 2D draws are told apart by the
+ * game's own depth: the HUD, menu text and panels are drawn flat (one Q, one depth) in the top 4096 depths of the
+ * 24-bit range (menus 0xffffff, the ride's HUD 0xfffff9-0xfffffe), far above the 3D (at most about 0x260000 in the
+ * 2026-12-15 survey: menus, road trip, Oklahoma City ride). A draw across the whole width is left
+ * as it is (depth clears, full-width bars and backgrounds). Set in order with the draws (gsthread.c C_HUD) from
+ * gs.c gs_hud_update: 0 = no squeeze (widescreen off, hud = stretch, a full-screen movie), 1 = 16:9, 2 = 21:9. */
+static float hud_k = 1.0f;
+void gsgl_set_hud(int ws) { hud_k = ws == 2 ? 9.0f / 16.0f : ws == 1 ? 0.75f : 1.0f; }
+/* Rows of edge-to-edge 2D bars drawn in tiles (the letterbox bands and divider strips of the challenge screens:
+   128-pixel tiles at the HUD depth): a tile that touches the left or right edge marks its row, by its exact top and
+   bottom, and the other tiles of that row are left as they are too, so the bar still spans the picture. Rows of
+   this frame and the one before (tiles drawn before the edge one); hud_rows_flip at each present. */
+typedef struct { float y0, y1; } hud_row;
+static hud_row rows_cur[16], rows_prev[16]; static int nrows_cur, nrows_prev;
+static void hud_rows_flip(void) { memcpy(rows_prev, rows_cur, sizeof rows_cur); nrows_prev = nrows_cur; nrows_cur = 0; }
+static int hud_row_known(float y0, float y1) {
+    for (int i = 0; i < nrows_cur; i++) if (rows_cur[i].y0 == y0 && rows_cur[i].y1 == y1) return 1;
+    for (int i = 0; i < nrows_prev; i++) if (rows_prev[i].y0 == y0 && rows_prev[i].y1 == y1) return 1;
+    return 0;
+}
+static int is_hud_draw(const gs_draw_state *st, const gs_vertex *v, u32 n) {
+    static const float zmin = (float)((double)0xfff000 / 4294967296.0);   /* gs.c makes o->z = z / 2^32 */
+    if (st->fbw != 10 || !n || v[0].z < zmin) return 0;   /* the 640-wide frame, not a render target */
+    float x0 = v[0].x, x1 = v[0].x, y0 = v[0].y, y1 = v[0].y;
+    for (u32 i = 0; i < n; i++) {
+        if (v[i].z != v[0].z || (!st->fst && v[i].q != v[0].q)) return 0;
+        if (v[i].x < x0) x0 = v[i].x;
+        if (v[i].x > x1) x1 = v[i].x;
+        if (v[i].y < y0) y0 = v[i].y;
+        if (v[i].y > y1) y1 = v[i].y;
+    }
+    if (x0 <= 0.0f && x1 >= 640.0f) return 0;   /* across the whole width */
+    if (x0 <= 0.0f || x1 >= 640.0f) {           /* at an edge: a tile of a bar, or a panel there */
+        if (y1 - y0 <= 64.0f && !hud_row_known(y0, y1) && nrows_cur < 16) { rows_cur[nrows_cur].y0 = y0; rows_cur[nrows_cur].y1 = y1; nrows_cur++; }
+        return 0;
+    }
+    return !hud_row_known(y0, y1);
+}
+
 void gsgl_draw(const gs_draw_state *st, const gs_vertex *v, u32 n, int same) {
     /* above 1x, each textured triangle is flat 2D or not (u_snap): the same Q on its vertices (or UV) and every
        corner on a whole pixel. A batch holds one kind, so a flat HUD strip is not switched off by its neighbours.
@@ -975,6 +1016,8 @@ void gsgl_draw(const gs_draw_state *st, const gs_vertex *v, u32 n, int same) {
     if (have && (nv + n > MAXV || (!same && memcmp(st, &cur, sizeof cur)) || flat != cur_flat)) gsgl_flush();
     if (!have) { cur = *st; have = 1; cur_flat = flat; }
     memcpy(vb + nv, v, n * sizeof *v);
+    if (hud_k != 1.0f && is_hud_draw(st, v, n))
+        for (u32 i = 0; i < n; i++) vb[nv + i].x = 320.0f + (vb[nv + i].x - 320.0f) * hud_k;
     nv += n;
 }
 
@@ -1698,6 +1741,7 @@ void gsgl_present_rect(u32 fbp, u32 fbw, u32 psm, u32 dbx, u32 dby, u32 w, u32 h
     if (ft_from == ~0ull) ft_from = getenv("FT_FROM") ? strtoull(getenv("FT_FROM"), 0, 10) : 0;
     if (g_frame == ft_from) { ft_tex = ft_state = ft_draw = ft_present = n_selfcopy = 0; ft_from_cyc = __rdtsc(); }
     u64 c = __rdtsc(); present_rect_(fbp, fbw, psm, dbx, dby, w, h); ft_present += __rdtsc() - c;
+    hud_rows_flip();
 }
 /* a new internal resolution (in-game menu): every target gives its drawing back
  * to GS memory and goes, depth buffers too; they come back at the new scale

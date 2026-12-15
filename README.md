@@ -30,8 +30,10 @@ Most of this was tested with scripted input, plus some hand play.
 
 Not tested yet: a full road trip by hand, saving in the secret levels, riding
 in the park editor, and most of multiplayer. Widescreen (16:9 and 21:9)
-widens the 3D view; the HUD, menus and movies are still stretched. If the
-game reaches code that was not translated, it stops with a message box (see
+widens the 3D view, keeps the HUD and menus at their shape in the middle,
+and plays full-screen movies at 4:3. Loading screens are still stretched,
+and at 21:9 a little sky can be missing at the left edge in San Francisco.
+If the game reaches code that was not translated, it stops with a message box (see
 Troubleshooting).
 
 ## Requirements
@@ -113,7 +115,8 @@ RecompLauncher's settings for the game and the in-game menu edit
 `game\mh2.ini`: internal resolution, window size, fullscreen, picture shape,
 picture filter, volume, vsync, gamepads, vibration and the key bindings.
 Delete the file to get the defaults back. Widescreen is the pause menu's
-Widescreen row, or `widescreen = 16:9` or `21:9` in mh2.ini.
+Widescreen row, or `widescreen = 16:9` or `21:9` in mh2.ini; the HUD and
+menus row (`hud = center` or `stretch`) picks how the 2D is drawn with it.
 
 **Monitor:** the pause menu (Esc) has a **Monitor** row: Auto, Primary, or one
 of your monitors by its own name (for example `Dell AW3418DW`). The window

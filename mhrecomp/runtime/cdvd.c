@@ -127,6 +127,57 @@ int cdvd_find(const char *path, u32 *lsn, u32 *size) {
     }
 }
 
+/* The file in \TRACKS\UI (where all the game's .PSS movies are) that starts at sector lsn: its name ("INTRO.PSS")
+   into out, or 0. The folder is read once. */
+static int ui_file_at(u32 lsn, char out[32]) {
+    static struct { u32 lsn; char nm[32]; } f[256]; static int nf = -1;
+    if (nf < 0) {
+        nf = 0;
+        u8 sec[2048];
+        cdvd_read_host(16, 1, sec);
+        if (memcmp(sec + 1, "CD001", 5)) return 0;
+        u32 dl, ds; memcpy(&dl, sec + 158, 4); memcpy(&ds, sec + 166, 4);
+        static const char *const dirs[] = { "TRACKS", "UI" };
+        for (int d = 0; d < 3; d++) {   /* d 0, 1: find the folder; 2: list its files */
+            int found = 0;
+            for (u32 s = 0; s < (ds + 2047) / 2048 && !found; s++) {
+                cdvd_read_host(dl + s, 1, sec);
+                for (u32 o = 0; o + 33 < 2048 && sec[o]; o += sec[o]) {
+                    u8 *r = sec + o; int nl = r[32] > 31 ? 31 : r[32];
+                    char nm[32]; for (int k = 0; k < nl; k++) nm[k] = (char)toupper(r[33 + k]);
+                    nm[nl] = 0;
+                    if (d < 2) {
+                        if (!(r[25] & 2) || strcmp(nm, dirs[d])) continue;
+                        memcpy(&dl, r + 2, 4); memcpy(&ds, r + 10, 4); found = 1; break;
+                    }
+                    if ((r[25] & 2) || nf >= 256) continue;
+                    char *sc = strchr(nm, ';'); if (sc) *sc = 0;
+                    memcpy(&f[nf].lsn, r + 2, 4); strcpy(f[nf].nm, nm); nf++;
+                }
+            }
+            if (d < 2 && !found) { LOG("cdvd: no \\TRACKS\\UI folder: movies are not told apart\n"); return 0; }
+        }
+    }
+    for (int i = 0; i < nf; i++) if (f[i].lsn == lsn) { strcpy(out, f[i].nm); return 1; }
+    return 0;
+}
+
+/* 1 while the CD stream plays a full-screen movie: widescreen shows it at 4:3 (gs.c). A list of the movies known to
+   fill the screen; the others (the city previews such as OKLAHOMA.PSS play on the bus windscreen in level select)
+   stay as they are, so a movie missing here is only stretched, as before. Seen on 2026-12-15: ACTIVIS, RAINBOW,
+   INTRO (boot) and MATOKL (Mat Hoffman's Oklahoma City road-trip video) full screen; OKLAHOMA on the windscreen. */
+volatile int g_movie_full;
+static int ui_full_movie(const char *nm) {
+    static const char *const whole[] = { "ACTIVIS.PSS", "RAINBOW.PSS", "INTRO.PSS", "CREDITS.PSS" };
+    for (int i = 0; i < 4; i++) if (!strcmp(nm, whole[i])) return 1;
+    /* the riders' road-trip videos: rider (3 letters) + city or FIN (3-4 letters), e.g. MATOKL.PSS, JOEBOST.PSS */
+    static const char *const rider[] = { "COR", "JOE", "KEV", "MAT", "MIK", "NAT", "RIC", "RUB", "SET", "SIM" };
+    static const char *const place[] = { "OKL", "CHIC", "LANG", "LVEG", "NORL", "PORT", "BOST", "HAW", "FIN" };
+    for (int r = 0; r < 10; r++) if (!strncmp(nm, rider[r], 3))
+        for (int c = 0; c < 9; c++) { size_t n = strlen(place[c]); if (!strncmp(nm + 3, place[c], n) && !strcmp(nm + 3 + n, ".PSS")) return 1; }
+    return 0;
+}
+
 static u32 rd(const u8 *b, int i) { u32 v; memcpy(&v, b + 4 * i, 4); return v; }
 static void wr(u8 *b, int i, u32 v) { memcpy(b + 4 * i, &v, 4); }
 static u8 bcd(int v) { return (u8)((v / 10) << 4 | (v % 10)); }
@@ -196,6 +247,14 @@ int cdvd_rpc(u32 sid, u32 fn, u8 *buf, u32 send_size, u32 recv_size) {
                 void pad_movie_opened(const char *nm);
                 g_boot_stream = 0;
                 for (int k = 0; k < 3; k++) if (boot_lsn[k] == a0) { pad_movie_opened(boot[k]); g_boot_stream = 1; }
+                {   char nm[32]; int is = ui_file_at(a0, nm);
+                    g_movie_full = is && ui_full_movie(nm);
+                    static char last[32];
+                    if (strcmp(last, is ? nm : "?")) {   /* a movie that loops starts again and again: log it once */
+                        strcpy(last, is ? nm : "?");
+                        LOG("cdvd: stream starts %s (sector %u) at frame %llu%s\n", last, a0, (unsigned long long)g_frame, g_movie_full ? ", a full-screen movie" : "");
+                    }
+                }
                 break; }
             case 2: {
                 u32 n = a1 > 0x400 ? 0x400 : a1;
@@ -204,7 +263,7 @@ int cdvd_rpc(u32 sid, u32 fn, u8 *buf, u32 send_size, u32 recv_size) {
                 if (n) { cdvd_read_host(st_lsn, n, tmp); ee_put(a2, tmp, n * 2048); st_lsn += n; }
                 ret = n;
                 break; }
-            case 3: st_on = 0; g_boot_stream = 0; break;
+            case 3: st_on = 0; g_boot_stream = 0; g_movie_full = 0; break;
             case 4: case 9: st_lsn = a0; break;
             case 6: ret = st_on ? 64 : 0; break;        /* sectors waiting in the stream buffer */
             default: break;                             /* 5 init, 7 pause, 8 resume */

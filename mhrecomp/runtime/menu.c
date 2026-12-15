@@ -41,15 +41,15 @@ volatile int g_menu_visible;       /* gs_gl.c: draw the overlay */
 static volatile int open_request;
 
 /* ---- items ---------------------------------------------------------------------- */
-enum { IT_RESUME, IT_HDR_DISPLAY, IT_WIDE, IT_ASPECT, IT_FILTER, IT_FULL, IT_VSYNC, IT_SCALE, IT_MONITOR,
+enum { IT_RESUME, IT_HDR_DISPLAY, IT_WIDE, IT_HUD, IT_ASPECT, IT_FILTER, IT_FULL, IT_VSYNC, IT_SCALE, IT_MONITOR,
        IT_HDR_SOUND, IT_VOLUME, IT_HDR_CONTROLS, IT_PAD, IT_RUMBLE, IT_DEADZONE, IT_PAD2, IT_HDR_GAME, IT_INTRO, IT_UNDO, IT_RESET, IT_LOGS, IT_COPYLOG, IT_ABOUT, IT_EXIT, IT_N };
 static const char *const label[IT_N] = {
-    "Resume", "Display", "Widescreen", "Picture shape", "Filter", "Fullscreen", "Vsync", "3D resolution", "Monitor",
+    "Resume", "Display", "Widescreen", "HUD and menus", "Picture shape", "Filter", "Fullscreen", "Vsync", "3D resolution", "Monitor",
     "Sound", "Volume", "Controls", "Gamepad", "Vibration", "Stick dead zone", "Player 2 pad", "Game", "Intro movies", "Undo changes", "Reset to defaults", "Open log folder", "Copy log", "About", "Exit game",
 };
 static int is_header(int i) { return i == IT_HDR_DISPLAY || i == IT_HDR_SOUND || i == IT_HDR_CONTROLS || i == IT_HDR_GAME; }
 static const char *const ini_key[IT_N] = {
-    [IT_WIDE] = "widescreen", [IT_ASPECT] = "aspect", [IT_FILTER] = "filter", [IT_FULL] = "fullscreen",
+    [IT_WIDE] = "widescreen", [IT_HUD] = "hud", [IT_ASPECT] = "aspect", [IT_FILTER] = "filter", [IT_FULL] = "fullscreen",
     [IT_VSYNC] = "vsync", [IT_SCALE] = "scale", [IT_VOLUME] = "volume", [IT_PAD] = "gamepad",
     [IT_RUMBLE] = "rumble", [IT_DEADZONE] = "deadzone", [IT_PAD2] = "pad2", [IT_INTRO] = "skip_intro",
     [IT_MONITOR] = "monitor",
@@ -132,6 +132,7 @@ static int copy_log(void) {
 static int get_val(int i) {
     switch (i) {
     case IT_WIDE: return g_cfg.widescreen;
+    case IT_HUD: return g_cfg.hud_stretch;
     case IT_ASPECT: return g_cfg.stretch;
     case IT_FILTER: return g_cfg.filter;
     case IT_FULL: return gsgl_is_fullscreen();
@@ -150,6 +151,7 @@ static int get_val(int i) {
 static void set_val(int i, int v) {
     switch (i) {
     case IT_WIDE: g_cfg.widescreen = v; break;
+    case IT_HUD: g_cfg.hud_stretch = v; break;
     case IT_ASPECT: g_cfg.stretch = v; break;
     case IT_FILTER: g_cfg.filter = v; break;
     case IT_FULL: gsgl_set_fullscreen(v); break;
@@ -181,7 +183,7 @@ static int default_val(int i) {
     case IT_INTRO: return SKIP_AFTER_FIRST;
     case IT_DEADZONE: return -1;   /* default */
     }
-    return 0;   /* widescreen off, picture shape 4:3, fullscreen off */
+    return 0;   /* widescreen off, HUD centred, picture shape 4:3, fullscreen off */
 }
 static int opened_val[IT_N];   /* each setting when the menu opened (Undo changes) */
 
@@ -189,6 +191,7 @@ static void value_text(int i, char *out, size_t n) {
     out[0] = 0;
     switch (i) {
     case IT_WIDE: snprintf(out, n, "%s", g_cfg.widescreen == 2 ? "21:9" : g_cfg.widescreen ? "16:9" : "Off (4:3)"); break;
+    case IT_HUD: snprintf(out, n, "%s", g_cfg.hud_stretch ? "Stretch" : "Keep shape"); break;
     case IT_ASPECT: snprintf(out, n, "%s", g_cfg.stretch ? "Stretch to window" : "Keep shape"); break;
     case IT_FILTER: { static const char *const t[FILTER_N] = { "Sharp pixels", "Smooth", "Bilinear", "Sharp bilinear", "FSR 1" };
                       snprintf(out, n, "%s", t[g_cfg.filter]); break; }
@@ -224,6 +227,7 @@ static void value_text(int i, char *out, size_t n) {
 /* the ini value of a setting, as the launcher writes it */
 static void ini_value(int i, char *out, size_t n) {
     switch (i) {
+    case IT_HUD: snprintf(out, n, "%s", g_cfg.hud_stretch ? "stretch" : "center"); break;
     case IT_ASPECT: snprintf(out, n, "%s", g_cfg.stretch ? "stretch" : "4:3"); break;
     case IT_FILTER: snprintf(out, n, "%s", cfg_filter_name[g_cfg.filter]); break;
     case IT_FULL: snprintf(out, n, "%d", gsgl_is_fullscreen()); break;
@@ -244,6 +248,7 @@ static void ini_value(int i, char *out, size_t n) {
 static void change(int i, int dir) {
     switch (i) {
     case IT_WIDE: g_cfg.widescreen = (g_cfg.widescreen + (dir > 0 ? 1 : 2)) % 3; break;   /* off, 16:9, 21:9 */
+    case IT_HUD: g_cfg.hud_stretch = !g_cfg.hud_stretch; break;
     case IT_ASPECT: g_cfg.stretch = !g_cfg.stretch; break;
     case IT_FILTER: {   /* Smooth, Bilinear, Sharp bilinear, FSR 1, Sharp pixels, and round again */
         static const int order[FILTER_N] = { FILTER_SMOOTH, FILTER_BILINEAR, FILTER_SHARP, FILTER_FSR, FILTER_NEAREST };

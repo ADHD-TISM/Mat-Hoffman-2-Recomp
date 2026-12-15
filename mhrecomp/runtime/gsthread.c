@@ -27,7 +27,7 @@ int g_gs_mt;
 __thread int g_on_vu_stage;       /* gs.c gif_transfer: on the VU stage of a split, forward instead */
 static int split;
 
-enum { C_VIF1 = 1, C_GIF, C_VU1, C_VIF1_RESET, C_VIF1_REG, C_PRESENT, C_WRAP };
+enum { C_VIF1 = 1, C_GIF, C_VU1, C_VIF1_RESET, C_VIF1_REG, C_PRESENT, C_WRAP, C_HUD };
 typedef struct { u32 type, len, a, b; } cmd_t;        /* len = payload bytes after the header */
 
 #define QSIZE (64u << 20)
@@ -54,6 +54,7 @@ u32 vif1_worker_feed(const u8 *p, u32 nqw);
 void vif1_worker_reset(void);
 void vif1_worker_reg(u32 off, u32 val);
 void gif_transfer(const u8 *p, u32 nqw, int path);
+void gsgl_set_hud(int ws);
 void vu1_start(u32 pc);
 void gs_present_from(const u64 *priv);
 void gsgl_bind_context(void);
@@ -211,6 +212,8 @@ int gst_finish_reached(int path) {
 void gst_vu1_start(u32 pc) { put(C_VU1, pc, 0, 0, 0); }
 void gst_vif1_reset(void) { put(C_VIF1_RESET, 0, 0, 0, 0); }
 void gst_vif1_reg(u32 off, u32 val) { put(C_VIF1_REG, off, val, 0, 0); }
+/* the HUD squeeze (gs_gl.c gsgl_set_hud) in order with the draws around it */
+void gst_hud(int ws) { if (g_gs_mt) put(C_HUD, (u32)ws, 0, 0, 0); else gsgl_set_hud(ws); }
 
 int gst_busy(void) { return g_gs_mt && (ld(&r1.tail) != r1.head || (split && ld(&r2.tail) != ld(&r2.head))); }
 
@@ -290,6 +293,7 @@ static DWORD WINAPI vu_stage(void *arg) {
         case C_VU1: vu1_start(c.a); k = 2; break;
         case C_VIF1_RESET: vif1_worker_reset(); break;
         case C_VIF1_REG: vif1_worker_reg(c.a, c.b); break;
+        case C_HUD: if (split) ring_put(&r2, C_HUD, c.a, 0, 0, 0); else gsgl_set_hud((int)c.a); break;
         case C_PRESENT: if (split) ring_put(&r2, C_PRESENT, c.a, c.b, data, c.len); else { do_present(&c, data); k = 3; } break;
         default: LOG("gst: bad command %u at %llu\n", c.type, (unsigned long long)r1.tail); exit(6);
         }
@@ -313,6 +317,7 @@ static DWORD WINAPI gs_stage(void *arg) {
         case C_WRAP: break;
         case C_GIF: gif_transfer(data, c.len / 16, (int)c.b); k = 1; break;
         case C_PRESENT: do_present(&c, data); k = 3; break;
+        case C_HUD: gsgl_set_hud((int)c.a); break;
         default: LOG("gst: bad GS-stage command %u at %llu\n", c.type, (unsigned long long)r2.tail); exit(6);
         }
         if (g_ft_on) ft_add(k, k0);

@@ -210,6 +210,11 @@ static void set(const char *k, char *v, int line) {
         else { int b = -1; set_bool(&b, k, v, line); if (b >= 0) { g_cfg.skip_intro = b ? SKIP_ALWAYS : SKIP_NEVER; skip_was_zero = !strcmp(v, "0"); } }   /* only the old default 0 migrates */
     }
     else if (!_stricmp(k, "hud_snap")) set_bool(&g_cfg.hud_snap, k, v, line);
+    else if (!_stricmp(k, "hud")) {   /* center (default) | stretch: the HUD and menus with widescreen */
+        if (!_stricmp(v, "center")) g_cfg.hud_stretch = 0;
+        else if (!_stricmp(v, "stretch")) g_cfg.hud_stretch = 1;
+        else bad(line, k, v);
+    }
     else if (!_stricmp(k, "intro_seen")) set_bool(&g_cfg.intro_seen, k, v, line);
     else if (!_stricmp(k, "rumble")) set_bool(&g_cfg.rumble, k, v, line);
     else if (!_stricmp(k, "pad2")) {   /* off, gamepad2 (the second pad), gamepad1 (the first pad) */
