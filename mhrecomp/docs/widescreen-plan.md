@@ -45,3 +45,26 @@ and 0.5714, y unchanged). Each present carries the ratio its frame was drawn wit
 - Which ratios first: 16:9 and 21:9 (P0), 32:9 later (P1)?
 
 Estimate: 3 to 6 working days in all, most of it in culling and the HUD.
+
+## Findings 2026-12-15 (steps 3, 5, 6; nothing built)
+
+Headless GS_SHOT runs (`--scale 1`, `gs_thread = 0`, fresh card, boot movies, road trip, Oklahoma City ride) at 4:3,
+16:9 and 21:9, plus a scratch build with the 21:9 factor set to 3/8 (32:9) to make cull gaps obvious. The GS target
+is the squeezed 640x448 frame; the pictures were stretched to the picture shape afterwards, as the present does.
+
+- Culling (step 3). No hole or missing object at the new edges in 50 ride shots at 32:9 (Oklahoma City warehouse,
+  frames 9500-14450). fn 1c5700 multiplies the view matrix (cam+0xc0) by the projection (cam+0x80, already scaled
+  by the hook) into cam+0x100; if the game culls against that product, the cull is already wide. Not proven: the
+  cull code was not traced, and outdoor levels (long sight lines, small props) were not shot.
+- HUD and menus (step 5). Every 2D layer stretches: HUD text (score, time), menu panels and text, the loading
+  screen (a full-screen 2D picture). Menus with a 3D room behind them get Hor+ in the room and stretched 2D on top.
+- Movies (step 6). Boot movies and road-trip videos stretch to the full width.
+  - The 3D camera keeps running during movies: the road-trip videos had a full-screen camera update at least
+    every 3 frames; the boot movies too, apart from gaps of up to 271 frames. It stops during the game's own
+    pause screen (a frozen 3D frame under the pause text, 502 frames without one).
+    So "no 3D camera this frame" cannot find movies, and it would pillarbox the pause screen.
+  - All 116 movies are `TRACKS\UI\*.PSS`, played through the CD stream (cdvd.c, `sceCdSt*`). The stream also
+    carries the garage TV on the title screen and music, so a movie needs its file: the stream's start sector
+    against a list of the full-screen movie files (the boot movies are found this way already, `g_boot_stream`).
+    Which files are drawn full screen and which on a TV in the scene (likely `*STILL.PSS`, and the title TV) is
+    not yet known.

@@ -837,3 +837,12 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
 - pad.c had a debug switch PAD_RUMBLE_TEST=<frame> that called EE fn 0x16bb80 from the vblank. That address is
   Dave Mirra BMX 2's vibrate function (the code came from there); in MH2 it is not known to be one, so the call
   could run unrelated game code. Removed; rumble is tested through the game's own act blocks (--log-pad).
+
+## Launcher version 6 / 3, widescreen findings (2026-12-15)
+- Launcher versions 6 (mh2launcher.py) and 3 (game.json): the launchers changed after 5 / 2 was set (dead zone,
+  version in the title, log levels, build tag). v0.1.2 shipped 4 / 1; 5 / 2 was never pushed.
+- Widescreen culling, HUD and movies: findings in docs/widescreen-plan.md ("Findings 2026-12-15"). In short: no
+  cull gap seen at 32:9 in the warehouse; movies keep the 3D camera running, the pause screen stops it.
+- Test runs: the disc folder argument becomes the working directory, so mh2.ini, memcard\ and the one-copy lock
+  are read there. Give each headless run its own folder (with SLUS_203.35 and mh2.ini) and `--image <iso>`;
+  three runs on one disc folder stop with "another copy of the game is running from this folder".
