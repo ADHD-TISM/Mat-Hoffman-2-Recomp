@@ -672,9 +672,11 @@ void gif_dma(const u8 *p, u32 nqw, int path) {
 void gs_vsync(void) {
     {   extern int ws_active(void); extern volatile int g_ws_drawn;
         /* a full-screen movie (cdvd.c g_movie_full, the CD stream plays one) is shown at 4:3 with bars at the sides:
-           it was made for 4:3, and the 3D camera keeps running under it, so g_ws_drawn would say wide */
+           it was made for 4:3, and the 3D camera keeps running under it, so g_ws_drawn would say wide. Taken at the
+           flip (gs_dispfb_written), so the last game frame before the movie keeps its own shape; here only before the
+           first flip. */
         extern volatile int g_movie_full;
-        int d = g_movie_full ? 0 : flip_ws >= 0 ? flip_ws : g_ws_drawn; last_ws = d >= 0 ? d : ws_active();
+        int d = flip_ws >= 0 ? flip_ws : g_movie_full ? 0 : g_ws_drawn; last_ws = d >= 0 ? d : ws_active();
         present_tagged(last_ws);
         gs_hud_update();
     }

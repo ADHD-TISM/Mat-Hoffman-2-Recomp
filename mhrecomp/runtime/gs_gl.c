@@ -965,7 +965,7 @@ static GLint vbo_put(const gs_vertex *v, u32 n) {
  * 4:3 / the picture's ratio, so it keeps its shape inside a 4:3 box in the centre. 2D draws are told apart by the
  * game's own depth: the HUD, menu text and panels are drawn flat (one Q, one depth) in the top 4096 depths of the
  * 24-bit range (menus 0xffffff, the ride's HUD 0xfffff9-0xfffffe), far above the 3D (at most about 0x260000 in the
- * 2026-12-15 survey: menus, road trip, Oklahoma City ride). A draw across the whole width is left
+ * 2026-12-15 survey: menus, road trip, Oklahoma City, Boston, San Francisco). A draw across the whole width is left
  * as it is (depth clears, full-width bars and backgrounds). Set in order with the draws (gsthread.c C_HUD) from
  * gs.c gs_hud_update: 0 = no squeeze (widescreen off, hud = stretch, a full-screen movie), 1 = 16:9, 2 = 21:9. */
 static float hud_k = 1.0f;
@@ -1017,7 +1017,10 @@ void gsgl_draw(const gs_draw_state *st, const gs_vertex *v, u32 n, int same) {
     if (!have) { cur = *st; have = 1; cur_flat = flat; }
     memcpy(vb + nv, v, n * sizeof *v);
     if (hud_k != 1.0f && is_hud_draw(st, v, n))
-        for (u32 i = 0; i < n; i++) vb[nv + i].x = 320.0f + (vb[nv + i].x - 320.0f) * hud_k;
+        for (u32 i = 0; i < n; i++) {   /* a corner on a whole pixel stays on one: u_snap (flat, above) needs it */
+            float x = vb[nv + i].x, s = 320.0f + (x - 320.0f) * hud_k;
+            vb[nv + i].x = x == floorf(x) ? roundf(s) : s;
+        }
     nv += n;
 }
 

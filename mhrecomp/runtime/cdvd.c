@@ -143,6 +143,7 @@ static int ui_file_at(u32 lsn, char out[32]) {
             for (u32 s = 0; s < (ds + 2047) / 2048 && !found; s++) {
                 cdvd_read_host(dl + s, 1, sec);
                 for (u32 o = 0; o + 33 < 2048 && sec[o]; o += sec[o]) {
+                    if (o + sec[o] > 2048 || 33u + sec[o + 32] > sec[o]) break;   /* a record past the sector: bad image */
                     u8 *r = sec + o; int nl = r[32] > 31 ? 31 : r[32];
                     char nm[32]; for (int k = 0; k < nl; k++) nm[k] = (char)toupper(r[33 + k]);
                     nm[nl] = 0;
