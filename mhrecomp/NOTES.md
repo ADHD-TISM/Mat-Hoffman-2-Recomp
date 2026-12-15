@@ -859,7 +859,7 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   read slot 0 while the menu is open. (The keyboard is
   read only while the game window has focus.)
 - San Francisco sky gap at 21:9 fixed: the sky's VU1 program ran with the game's clipper off (VU1 word 41.x bit
-  0); with widescreen on it is set for the sky (vu.c sky_clip). docs/widescreen-plan.md "Sky gap fixed".
+  0); with widescreen on it is set for runs with the sky's flags 0x6 (vu.c sky_clip). docs/widescreen-plan.md "Sky gap fixed".
 - Not checked: the other riders' road-trip videos and CREDITS (listed as full-screen by name only), above 2x, a
   real pad, a 16:10 or 32:9 monitor.
 

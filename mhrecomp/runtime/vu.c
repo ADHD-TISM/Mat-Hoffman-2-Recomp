@@ -305,25 +305,26 @@ static void vu1_run_compiled(vu_t *v, u32 pc) {
  * set, which calls the game's own clipper (0x2b80); the other objects set it as needed (0x845, 0x847 ...), the sky
  * has 0x6 (bits 1-2 pick the path at 0x0580 / 0x0600), as no sky triangle reaches the guard band at 4:3. With Hor+
  * some do (San Francisco at 21:9: a strip at the top-left came out with ADC on every vertex and the clear colour
- * showed; 16:9 hits it too at some camera angles). With widescreen on, the sky runs with clipping on. Bit 0 is read
+ * showed). With widescreen on, runs with flags 0x6 (the sky; any other object with these flags too) get clipping. Bit 0 is read
  * only by the clip sites (0x08c0, 0x1128, 0x17c8, 0x1e30, 0x2180). Only for microcode whose sky entry, dispatch and
- * path code and clipper (0x04d8-0x04e8, 0x0580-0x1530, 0x2b80-0x4000) hash as in the set this was traced in
- * (7079571abd2e2a9c; 8 of the recorded sets match). Widescreen off: unchanged. */
+ * path code and clipper (0x04d8-0x04f0, 0x0580-0x1530, 0x2b80-0x4000) hash as in the set this was traced in
+ * (7079571abd2e2a9c; 8 of the recorded sets match). g_ws_drawn comes from the EE thread, so with the graphics thread
+ * on a widescreen toggle reaches the sky a frame or two late. Widescreen off: unchanged. */
 static u64 fnv64(const u8 *p, u32 n) { u64 h = 0xcbf29ce484222325ull; while (n--) { h ^= *p++; h *= 0x100000001b3ull; } return h; }
 static void sky_clip(u32 pc) {
     extern volatile int g_ws_drawn;
     if (g_ws_drawn <= 0 || (pc != 0x0890 && pc != 0x04d8)) return;
     u32 w; memcpy(&w, vu1_mem + 41 * 16, 4);
-    if (w != 6) return;
+    if ((w & 0xffff) != 6) return;   /* the VU reads the low 16 bits (ilw) */
     /* each microcode set checked once (a level can switch between sets every frame) */
     static struct { u64 hash; int known; } seen[32]; static int nseen;
     int k = 0;
     while (k < nseen && seen[k].hash != vu1_code_hash) k++;
     if (k == nseen) {
-        int known = fnv64(vu1_code + 0x04d8, 0x10) == 0xb360c7a4e1b3c685ull && fnv64(vu1_code + 0x0580, 0x1530 - 0x0580) == 0x809902ba9fa99713ull &&
+        int known = fnv64(vu1_code + 0x04d8, 0x18) == 0xd0e29dd6edab90fdull && fnv64(vu1_code + 0x0580, 0x1530 - 0x0580) == 0x809902ba9fa99713ull &&
                     fnv64(vu1_code + 0x2b80, 0x4000 - 0x2b80) == 0xe1524de31fc0d0e6ull;
         if (!known) LOG("vu: sky clipping: microcode %016llx differs, left as it is\n", (unsigned long long)vu1_code_hash);
-        if (nseen == 32) { if (!known) return; k = 31; }   /* full: the last slot is reused */
+        if (nseen == 32) k = 31;   /* full: the last slot is reused */
         else k = nseen++;
         seen[k].hash = vu1_code_hash; seen[k].known = known;
     }

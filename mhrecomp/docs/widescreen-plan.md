@@ -102,14 +102,15 @@ is the squeezed 640x448 frame; the pictures were stretched to the picture shape 
   coordinate range. Its triangle test (0x08c0: CLIP of the 3 vertices against cam+0x2a0, the guard band) drops a
   straddling triangle unless bit 0 of VU1 word 41.x is set, which calls the game's own clipper (0x2b80). The sky
   uploads 0x6 there (clipping off; other objects 0x845, 0x847 ...); at 4:3 no sky triangle reaches the guard band.
-  Fix (runtime/vu.c sky_clip): with widescreen on, a run from 0x0890 / 0x04d8 with word 41.x = 0x6 gets bit 0, for
-  microcode whose sky code (0x04d8-0x04e8, 0x0580-0x1530, 0x2b80-0x4000) hashes as in the set it was traced in
+  Fix (runtime/vu.c sky_clip): with widescreen on, a run from 0x0890 / 0x04d8 with word 41.x = 0x6 (the sky; any
+  other object with these flags too) gets bit 0, for microcode whose sky code (0x04d8-0x04f0, 0x0580-0x1530, 0x2b80-0x4000) hashes as in the set it was traced in
   (7079571abd2e2a9c; 8 recorded sets match; Hawaii's c5a8f260c721cff7 differs and is left as it is, logged once).
   The EE's own tests (face angle, corner clip flags) were not the cause (forcing them changed nothing).
   Checked (gamepad = 0, gs_thread = 0 unless noted): widescreen off 26 of 26 shots identical; clear colour at an
   edge in 92 shots each: San Francisco 21:9 21 -> 0, 16:9 0, Boston 21:9 0, Hawaii 21:9 0; San Francisco 16:9 kept
-  frames 5000-7100 identical, then the route drifts (the clipper's VU1 work changes emulated timing), so 16:9
-  also had straddling sky triangles at some camera angle; window run on the Dell at 21:9 2x with the graphics
+  frames 5000-7100 identical, then the route drifts (the clipper's VU1 work changes emulated timing), so the
+  clipper ran at 16:9 too (some flags-0x6 triangle straddled; not shown to be the sky); a widescreen toggle reaches
+  the sky a frame or two late with the graphics thread on; window run on the Dell at 21:9 2x with the graphics
   thread on: no clear colour at the top-left (6 shots).
 - Test traps found here: a gamepad on this PC is read by headless runs through XInput (PAD_SDL=0 falls back to
   it), so test mh2.ini files need `gamepad = 0` (MENU_TEST still reads slot 0 while the menu is open, pad.c pad_menu_buttons4); the camera's address and the route move when that happens.
