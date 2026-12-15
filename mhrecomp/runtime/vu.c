@@ -308,8 +308,9 @@ static void vu1_run_compiled(vu_t *v, u32 pc) {
  * showed). With widescreen on, runs with flags 0x6 (the sky; any other object with these flags too) get clipping. Bit 0 is read
  * only by the clip sites (0x08c0, 0x1128, 0x17c8, 0x1e30, 0x2180). Only for microcode whose sky entry, dispatch and
  * path code and clipper (0x04d8-0x04f0, 0x0580-0x1530, 0x2b80-0x4000) hash as in the set this was traced in
- * (7079571abd2e2a9c; 8 of the recorded sets match). g_ws_drawn comes from the EE thread, so with the graphics thread
- * on a widescreen toggle reaches the sky a frame or two late. Widescreen off: unchanged. */
+ * (7079571abd2e2a9c; 8 of the recorded sets match). g_ws_drawn comes from the EE thread, which runs up to 2 frames ahead of the
+ * graphics thread: the VU stage sees a toggle 1-2 frames early (after turning widescreen off, the last queued wide
+ * frames can show the gap). Widescreen off: unchanged. */
 static u64 fnv64(const u8 *p, u32 n) { u64 h = 0xcbf29ce484222325ull; while (n--) { h ^= *p++; h *= 0x100000001b3ull; } return h; }
 static void sky_clip(u32 pc) {
     extern volatile int g_ws_drawn;
@@ -317,19 +318,19 @@ static void sky_clip(u32 pc) {
     u32 w; memcpy(&w, vu1_mem + 41 * 16, 4);
     if ((w & 0xffff) != 6) return;   /* the VU reads the low 16 bits (ilw) */
     /* each microcode set checked once (a level can switch between sets every frame) */
-    static struct { u64 hash; int known; } seen[32]; static int nseen;
+    static struct { u64 hash; int known; } seen[256]; static int nseen;   /* more than the 125 recorded sets */
     int k = 0;
     while (k < nseen && seen[k].hash != vu1_code_hash) k++;
     if (k == nseen) {
         int known = fnv64(vu1_code + 0x04d8, 0x18) == 0xd0e29dd6edab90fdull && fnv64(vu1_code + 0x0580, 0x1530 - 0x0580) == 0x809902ba9fa99713ull &&
                     fnv64(vu1_code + 0x2b80, 0x4000 - 0x2b80) == 0xe1524de31fc0d0e6ull;
-        if (!known) LOG("vu: sky clipping: microcode %016llx differs, left as it is\n", (unsigned long long)vu1_code_hash);
-        if (nseen == 32) k = 31;   /* full: the last slot is reused */
-        else k = nseen++;
-        seen[k].hash = vu1_code_hash; seen[k].known = known;
-    }
-    if (!seen[k].known) return;
-    static int said; if (!said++) LOG("vu: widescreen: the sky is clipped (VU1 word 41 bit 0)\n");
+        if (nseen < 256) {
+            if (!known) LOG("vu: sky clipping: microcode %016llx differs, left as it is\n", (unsigned long long)vu1_code_hash);
+            seen[nseen].hash = vu1_code_hash; seen[nseen].known = known; nseen++;
+        }   /* full: not stored, checked again next time, not logged again */
+        if (!known) return;
+    } else if (!seen[k].known) return;
+    static int said; if (!said++) LOG("vu: widescreen: runs with the sky's flags 0x6 are clipped (VU1 word 41 bit 0)\n");
     w |= 1; memcpy(vu1_mem + 41 * 16, &w, 4);
 }
 
