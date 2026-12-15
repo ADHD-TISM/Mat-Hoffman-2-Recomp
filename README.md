@@ -29,8 +29,8 @@ reads the code from your disc image and builds the game on your PC.
 Most of this was tested with scripted input, plus some hand play.
 
 Not tested yet: a full road trip by hand, saving in the secret levels, riding
-in the park editor, and most of multiplayer. Widescreen does not work in this
-game yet. If the game reaches code that was not translated, it stops with a
+in the park editor, and most of multiplayer. Widescreen (16:9 and 21:9) widens the 3D view; the
+score, menus and movies are still stretched. If the game reaches code that was not translated, it stops with a
 message box (see Troubleshooting).
 
 ## Requirements
@@ -111,8 +111,8 @@ user folder, written out in full, shows as `%USERPROFILE%`; other folder names
 RecompLauncher's settings for the game and the in-game menu edit
 `game\mh2.ini`: internal resolution, window size, fullscreen, picture shape,
 picture filter, volume, vsync, gamepads, vibration and the key bindings.
-Delete the file to get the defaults back. The in-game widescreen option does
-not work in this game yet.
+Delete the file to get the defaults back. Use this recomp's widescreen setting
+(pause menu or `widescreen` in mh2.ini), not the game's own option.
 
 **Monitor:** the pause menu (Esc) has a **Monitor** row: Auto, Primary, or one
 of your monitors by its own name (for example `Dell AW3418DW`). The window

@@ -672,7 +672,7 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
 - How it was found: VU_DUMP at frame 5990 (projection rows in VU1 qw 8-11), EE_DUMP (the matrix at 0x0b753a0 =
   cam 0x0b75320 + 0x80), a temporary log in vu0_sqc2 for stores to cam+0x80 (the EE_WATCH build does not see VU0
   stores), then the caller. Scaling f12 of fn 20d400 or the aspect input of fn 1ec5f0 zooms both axes: not usable.
-- Tested: frame 6000 shots: same vertical view, wider sides, the same rider pose; RAM dump x 0.75 / 0.5714; 21:9
+- Tested: frame 6000 shots: same vertical view, wider sides, the same rider pose; RAM dump x 0.75 / 0.5714 (the old 4/7; 9/16 = 0.5625 since 2026-12-15, checked by shots only); 21:9
   window picture 3413 px wide at 1440 (64:27); widescreen off: 1x reference byte-exact.
 - Not done: culling at the new edges (nothing seen missing on the route), HUD (stretched), movies (stretched), 32:9.
   Note: a different widescreen setting changes emulated timing, so scripted routes diverge after a while.
@@ -845,4 +845,4 @@ freeze; identical runs differ in the picture at that frame, so it is timing.
   cull gap seen at 32:9 in the warehouse; movies keep the 3D camera running, the pause screen stops it.
 - Test runs: the disc folder argument becomes the working directory, so mh2.ini, memcard\ and the one-copy lock
   are read there. Give each headless run its own folder (with SLUS_203.35 and mh2.ini) and `--image <iso>`;
-  a second run on the same folder stops with "another copy of the game is running from this folder" (a box with a window).
+  a second run on the same folder stops with "another copy of the game is running from this folder" (and shows a message box when a window is open).

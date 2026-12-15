@@ -9,7 +9,7 @@ and 0.5714 with the old 4/7, y unchanged). Each present carries the ratio its fr
 
 ## Where it stands
 
-- `widescreen = 1` only presents the 4:3 picture stretched to 16:9. There is no 3D hook, so the view is not wider.
+- Before step 2 (as written on 2026-12-12): `widescreen = 1` only presented the 4:3 picture stretched to 16:9.
 - The runtime has entry hooks: `tools/recomp_ee.py` HOOKS puts `ee_hook(addr)` at the start of chosen EE
   functions (runtime/main.c); a hook can change arguments or run the function's job itself.
 - Dave Mirra 2 (another engine, same runtime) got Hor+ from two hooks: the camera aspect when a camera is made,
