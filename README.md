@@ -32,8 +32,7 @@ Not tested yet: a full road trip by hand, saving in the secret levels, riding
 in the park editor, and most of multiplayer. Widescreen (16:9 and 21:9)
 widens the 3D view, keeps the HUD and menus at their shape in the middle,
 and plays full-screen movies at 4:3. The pictures behind loading screens are
-still stretched, and at 21:9 the top-left of San Francisco's sky can show a
-patch of plain blue. If the game reaches code that was not translated, it stops
+still stretched. If the game reaches code that was not translated, it stops
 with a message box (see Troubleshooting).
 
 ## Requirements

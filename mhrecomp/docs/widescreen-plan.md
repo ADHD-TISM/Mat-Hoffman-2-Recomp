@@ -93,28 +93,24 @@ is the squeezed 640x448 frame; the pictures were stretched to the picture shape 
 - Culling at 21:9 (decision 4: shots first). Boston: no gap in 46 shots. San Francisco: sky missing at the left
   edge in 21 of 92 shots (up to 21 of 638 px, the clear colour shows); 16:9 has none; at 32:9 (scratch build) the
   gap is up to 15 % of the width.
-- Sky gap traced (2026-12-15, owner asked for a fix; not fixed). The clouds are a sky box: fn 1d2670 calls fn 1d0910 (grid,
-  when *0x448b20 != 0) and fn 1d1800 (visibility); fn 252190 calls fn 1d1ea0 (draw; VU1 programs 'StripUnlitCode', or 'CubeSubdiv' / 'NopLoop' by flags at
-  0x3f0d90 / 0x496c10). 6 faces of 4x4 cells; 5x5 points per face at 0x448ba0 (built by fn 1d0910: a cube 2 x 25600
-  wide around the sky position *(obj+0x38)+0x10, which follows the camera across the ground); face directions at
-  0x448b40. A cell is drawn when its bit is set in two masks (cells base *(obj+0x38) + face * 256): +0x138, set by
-  fn 1d1800 from a face test (dot(view axis, face direction) <= 0.0046154 * (fov - 10), fn 102870, ra 1d1a08) and the
-  cell's 4 corner clip flags (fn 276160 with cam+0x100, Hor+ included; bit 0x10 ignored); and +0x54, read from the
-  level stream (*0x449760) by fn 1cecc0 (at 1ced70). Each cell has a texture pointer at +0x58 + 4 * cell.
-  San Francisco, frame 6400: +y is up (camera y 25.8, sky position y 1049.8). Content: the 4 side faces 00ff (rows
-  0-1, from the cube's middle height up), the top face (face 4, at y +25600) ffff, the bottom face 0000; the empty
-  cells have null texture pointers. So the clear colour (110,135,161, a plain sky blue) below the cloud band near
-  the horizon is the game's own look (seen at 4:3 too). The 21:9 gap is above the band, at the top-left, where the
-  cells have clouds and textures: they are lost after the EE. Forcing the face test through and clearing the corner
-  clip flags changed nothing, so the EE gates are not the cause. Likely: these cells have an edge in the camera's
-  plane, or just in front of it (w small, |x| / w past the clip limit of about 9.6 from cam+0x2a0 = cam+0x80 with
-  x times cam+0x344 and y times cam+0x348), and the VU1 program drops their triangles; the 21:9 view's corner
-  (about 63 degrees off the axis; 16:9 57, 4:3 51) reaches such a cell. Not proven directly (no VU1 or GS triangle
-  count for that cell). A reviewer's model of the box suggests 16:9 can hit it too with the camera tilted about 10
-  degrees: not seen in 92 shots, not tested. Forcing 'CubeSubdiv' (0x3f0d90 = 1) hung the game.
-  Fix, not built: clipping or splitting these triangles where they are drawn (VU1 path; large, game-specific).
-  Moving the box does not help: it is fixed to the world axes with grid lines every 12800, so some edge always
-  comes near w = 0 at some camera turn (the same model: fewer failing cells with a shift, never none).
+- Sky gap fixed (2026-12-15, owner: "Fix it now"). San Francisco at 21:9 showed the clear colour (110,135,161) at the
+  top-left above the cloud band. The clouds are a sky box (fn 1d2670 -> fn 1d0910 grid, fn 1d1800 visibility;
+  fn 252190 -> fn 1d1ea0 draw): 6 faces of 4x4 cells, +y up, clouds on the top face and the upper half of the sides
+  (the empty lower half, null texture pointers, is the blue under the band at 4:3 too: the game's own look).
+  Proof of the drop (VU1 probe at frame 6400): the sky program (VU1 entry 0x0890 / 0x04d8 -> 0x0580, 0x0640)
+  kicked the gap's strip of 8 vertices with ADC set on every vertex; all 8 had Q > 0, one projected past the GS
+  coordinate range. Its triangle test (0x08c0: CLIP of the 3 vertices against cam+0x2a0, the guard band) drops a
+  straddling triangle unless bit 0 of VU1 word 41.x is set, which calls the game's own clipper (0x2b80). The sky
+  uploads 0x6 there (clipping off; other objects 0x845, 0x847 ...); at 4:3 no sky triangle reaches the guard band.
+  Fix (runtime/vu.c sky_clip): with widescreen on, a run from 0x0890 / 0x04d8 with word 41.x = 0x6 gets bit 0, for
+  microcode whose sky code (0x04d8-0x04e8, 0x0580-0x1530, 0x2b80-0x4000) hashes as in the set it was traced in
+  (7079571abd2e2a9c; 8 recorded sets match; Hawaii's c5a8f260c721cff7 differs and is left as it is, logged once).
+  The EE's own tests (face angle, corner clip flags) were not the cause (forcing them changed nothing).
+  Checked (gamepad = 0, gs_thread = 0 unless noted): widescreen off 26 of 26 shots identical; clear colour at an
+  edge in 92 shots each: San Francisco 21:9 21 -> 0, 16:9 0, Boston 21:9 0, Hawaii 21:9 0; San Francisco 16:9 kept
+  frames 5000-7100 identical, then the route drifts (the clipper's VU1 work changes emulated timing), so 16:9
+  also had straddling sky triangles at some camera angle; window run on the Dell at 21:9 2x with the graphics
+  thread on: no clear colour at the top-left (6 shots).
 - Test traps found here: a gamepad on this PC is read by headless runs through XInput (PAD_SDL=0 falls back to
   it), so test mh2.ini files need `gamepad = 0` (MENU_TEST still reads slot 0 while the menu is open, pad.c pad_menu_buttons4); the camera's address and the route move when that happens.
 
