@@ -62,8 +62,8 @@ body:
       description: |
         In the game menu, choose **Game > Copy log**, then paste here. Or attach `game\mh2.log`.
         If the game crashed, put its crash report (`-crash.txt`, `-crash.dmp` and the ini copy, or `mh2_crash.txt` and `mh2_crash.dmp` in the game folder) in a zip and attach that (GitHub refuses .dmp and .ini files). A crash dump holds folder names and pieces of the game's memory.
+        If you paste a log, put a line of three backticks (```) above and below it, so it shows as plain text.
         Read it before posting and remove anything private.
-      render: text
     validations:
       required: true
   - type: input
