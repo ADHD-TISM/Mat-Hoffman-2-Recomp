@@ -144,7 +144,9 @@ static void put(u32 type, u32 a, u32 b, const void *data, u32 len) {
     n_cmds++; n_bytes += sizeof(cmd_t) + ((len + 15) & ~15u);
 }
 
-void gst_vif1(const u8 *p, u32 nqw) { if (nqw) put(C_VIF1, nqw, 0, p, nqw * 16); }
+/* C_VIF1 and C_VU1 carry the EE's projection ratio when queued (vu.c sky_clip: the VU stage runs frames behind) */
+extern volatile int g_ws_drawn; extern int g_vu1_ws;
+void gst_vif1(const u8 *p, u32 nqw) { if (nqw) put(C_VIF1, nqw, (u32)g_ws_drawn, p, nqw * 16); }
 /* Early FINISH. Mat Hoffman 2 ends each frame by sending a GIF path 3 packet
  * that writes FINISH (A+D, register 0x61), then spins on CSR.FINISH. Waiting
  * for the graphics thread there means a full drain each frame: the EE and
@@ -209,7 +211,7 @@ int gst_finish_reached(int path) {
     LeaveCriticalSection(&fin_cs);
     return r;
 }
-void gst_vu1_start(u32 pc) { put(C_VU1, pc, 0, 0, 0); }
+void gst_vu1_start(u32 pc) { put(C_VU1, pc, (u32)g_ws_drawn, 0, 0); }
 void gst_vif1_reset(void) { put(C_VIF1_RESET, 0, 0, 0, 0); }
 void gst_vif1_reg(u32 off, u32 val) { put(C_VIF1_REG, off, val, 0, 0); }
 /* the HUD squeeze (gs_gl.c gsgl_set_hud) in order with the draws around it */
@@ -288,9 +290,9 @@ static DWORD WINAPI vu_stage(void *arg) {
         int k = split ? 6 : 5;                    /* 6: the VU stage's "other" (not reported), so the stages never share a counter */
         switch (c.type) {
         case C_WRAP: break;
-        case C_VIF1: vif1_worker_feed(data, c.len / 16); k = 0; break;
+        case C_VIF1: g_vu1_ws = (int)c.b; vif1_worker_feed(data, c.len / 16); k = 0; break;
         case C_GIF: if (split) gst2_gif(data, c.len / 16, (int)c.b); else { gif_transfer(data, c.len / 16, (int)c.b); k = 1; } break;
-        case C_VU1: vu1_start(c.a); k = 2; break;
+        case C_VU1: g_vu1_ws = (int)c.b; vu1_start(c.a); k = 2; break;
         case C_VIF1_RESET: vif1_worker_reset(); break;
         case C_VIF1_REG: vif1_worker_reg(c.a, c.b); break;
         case C_HUD: if (split) ring_put(&r2, C_HUD, c.a, 0, 0, 0); else gsgl_set_hud((int)c.a); break;

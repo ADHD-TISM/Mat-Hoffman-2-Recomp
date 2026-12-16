@@ -109,8 +109,8 @@ is the squeezed 640x448 frame; the pictures were stretched to the picture shape 
   Checked (gamepad = 0, gs_thread = 0 unless noted): widescreen off 26 of 26 shots identical; clear colour at an
   edge in 92 shots each: San Francisco 21:9 21 -> 0, 16:9 0, Boston 21:9 0, Hawaii 21:9 0; San Francisco 16:9 kept
   frames 5000-7100 identical, then the route drifts (the clipper's VU1 work changes emulated timing), so the
-  clipper ran at 16:9 too (some flags-0x6 triangle straddled; not shown to be the sky); with the graphics thread on the VU
-  stage sees a widescreen toggle 1-2 frames early (after turning it off, the last queued wide frames can show the gap); window run on the Dell at 21:9 2x with the graphics
+  clipper ran at 16:9 too (some flags-0x6 triangle straddled; not shown to be the sky); with the graphics thread on, a VU1 run
+  uses the ratio the EE had when it queued it (gsthread.c C_VIF1 / C_VU1; a toggle itself not tested in a run); window run on the Dell at 21:9 2x with the graphics
   thread on: no clear colour at the top-left (6 shots).
 - Test traps found here: a gamepad on this PC is read by headless runs through XInput (PAD_SDL=0 falls back to
   it), so test mh2.ini files need `gamepad = 0` (MENU_TEST still reads slot 0 while the menu is open, pad.c pad_menu_buttons4); the camera's address and the route move when that happens.
