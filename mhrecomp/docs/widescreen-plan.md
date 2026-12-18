@@ -84,10 +84,13 @@ is the squeezed 640x448 frame; the pictures were stretched to the picture shape 
 - Movies (cdvd.c ui_file_at, ui_full_movie; gs.c). Each CD stream start is matched to its file in \TRACKS\UI and
   logged ("cdvd: stream starts MATOKL.PSS ... a full-screen movie"). Full screen, by a list: ACTIVIS, RAINBOW, INTRO,
   CREDITS and the riders' road-trip videos (COR/JOE/KEV/MAT/MIK/NAT/RIC/RUB/SET/SIM + OKL/CHIC/LANG/LVEG/NORL/PORT/
-  BOST/HAW/FIN). The city previews (OKLAHOMA.PSS ...) play on the bus windscreen in level select and stay as they are.
+  BOST/HAW/FIN). The city previews (OKLAHOMA.PSS ...) play on the bus windscreen in level select: drawn in 4:3 screen
+  place (a sprite, a depth mask, the glass, and a scissor on the glass), they are pulled in with the 3D (2026-12-16,
+  gs_gl.c is_scene_movie; before that the picture stuck out left of the bus). A locked city shows its *STILL.PSS
+  (CHSTILL, BOSTILL, NOSTILL seen 2026-12-17), looped by a seek to its first sector each frame: on the same list.
   While a listed movie plays, frames are presented at 4:3 with side bars. A movie not listed is only stretched.
-  Seen: the 3 boot movies and MATOKL full screen, OKLAHOMA on the windscreen; the other riders' videos, CREDITS and
-  BIGRAMP / DAYFLAT / HPH / KELLY / PARKLVL / TIKIBATL / *STILL were not played.
+  Seen: the 3 boot movies and MATOKL full screen, OKLAHOMA, CHSTILL, BOSTILL and NOSTILL on the windscreen; the
+  other riders' videos, CREDITS and BIGRAMP / DAYFLAT / HPH / KELLY / PARKLVL / TIKIBATL and the other *STILL files were not played.
 - Loading screens: a full-screen picture drawn across the whole width, so it stays stretched (the text on it is 2D
   and keeps its shape).
 - Culling at 21:9 (decision 4: shots first). Boston: no gap in 46 shots. San Francisco: sky missing at the left

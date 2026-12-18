@@ -645,11 +645,13 @@ static int last_ws = -1, flip_ws = -1;
 void gs_dispfb_written(void) { extern volatile int g_ws_drawn, g_movie_full; flip_ws = g_movie_full ? 0 : g_ws_drawn; }
 /* the HUD squeeze for the draws that follow (gs_gl.c hud_k): the ratio the frame is drawn with, none with
    hud = stretch or during a full-screen movie; sent to the graphics thread only when it changes. EE side:
-   main.c's camera hook and gs_vsync. */
+   main.c's camera hook and gs_vsync. Bits 2-3: the 3D's ratio while a movie plays in the scene (cdvd.c
+   g_movie_scene, the level-select windscreen), so it moves with the 3D whatever hud says. */
 void gs_hud_update(void) {
-    extern int ws_active(void); extern volatile int g_ws_drawn, g_movie_full; void gst_hud(int ws);
+    extern int ws_active(void); extern volatile int g_ws_drawn, g_movie_full, g_movie_scene; void gst_hud(int ws);
     static int sent = -1;
-    int w = g_cfg.hud_stretch || g_movie_full ? 0 : g_ws_drawn >= 0 ? g_ws_drawn : ws_active();
+    int d = g_ws_drawn >= 0 ? g_ws_drawn : ws_active();
+    int w = (g_cfg.hud_stretch || g_movie_full ? 0 : d) | (g_movie_scene ? d << 2 : 0);
     if (w != sent) { sent = w; gst_hud(w); }
 }
 static void present_tagged(int ws) {

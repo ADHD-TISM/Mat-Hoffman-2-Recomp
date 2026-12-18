@@ -968,8 +968,38 @@ static GLint vbo_put(const gs_vertex *v, u32 n) {
  * 2026-12-15 survey: menus, road trip, Oklahoma City, Boston, San Francisco). A draw across the whole width is left
  * as it is (depth clears, full-width bars and backgrounds). Set in order with the draws (gsthread.c C_HUD) from
  * gs.c gs_hud_update: 0 = no squeeze (widescreen off, hud = stretch, a full-screen movie), 1 = 16:9, 2 = 21:9. */
-static float hud_k = 1.0f;
-void gsgl_set_hud(int ws) { hud_k = ws == 2 ? 9.0f / 16.0f : ws == 1 ? 0.75f : 1.0f; }
+static float hud_k = 1.0f, scene_k = 1.0f;
+static float ws_k(int ws) { return ws == 2 ? 9.0f / 16.0f : ws == 1 ? 0.75f : 1.0f; }
+/* bits 0-1: the HUD squeeze; bits 2-3: the 3D's ratio while a movie plays in the scene (gs.c gs_hud_update) */
+void gsgl_set_hud(int ws) { hud_k = ws_k(ws & 3); scene_k = ws_k(ws >> 2 & 3); }
+/* The level-select city preview (OKLAHOMA.PSS ...), drawn for 4:3 in screen place on the bus windscreen: the movie
+   sprite (depth 0, 32-271 x 174-280), then a depth mask ending at its right and bottom edges (an untextured sprite at
+   depth 0xffffff from the top-left corner) and, after the 3D, the glass (flat triangles at the HUD depth on the
+   movie's rectangle). The 3D bus is drawn narrower around the middle by widescreen (Hor+), so these are pulled in by
+   the same factor to stay on the glass, with their scissor (gsgl_draw). Only while such a movie plays (scene_k);
+   the movie sprite is not a draw across the whole width, and the other two are matched to its rectangle (mv_*, from
+   the last movie sprite). */
+static float mv_x0, mv_x1, mv_y0, mv_y1 = -1.0f;
+static int is_scene_movie(const gs_draw_state *st, const gs_vertex *v, u32 n) {
+    static const float zmax = (float)((double)0xffffff / 4294967296.0);   /* gs.c makes o->z = z / 2^32 */
+    if (st->fbw != 10 || !n) return 0;
+    float x0 = v[0].x, x1 = v[0].x, y0 = v[0].y, y1 = v[0].y;
+    for (u32 i = 0; i < n; i++) {
+        if (v[i].z != v[0].z) return 0;
+        if (v[i].x < x0) x0 = v[i].x;
+        if (v[i].x > x1) x1 = v[i].x;
+        if (v[i].y < y0) y0 = v[i].y;
+        if (v[i].y > y1) y1 = v[i].y;
+    }
+    /* the game decodes the video into the depth buffer (tbp == zbp): another flat sprite at depth 0 does not match.
+       gs.c build_state leaves zbp 0 when the draw uses no depth: then a texture at block 0 is not the video. */
+    if (st->prim == 3 && st->tme && st->fst && st->zbp && st->tbp == st->zbp &&st->tbp != st->fbp && v[0].z == 0.0f && !(x0 <= 0.0f && x1 >= 640.0f)) {
+        mv_x0 = x0; mv_x1 = x1; mv_y0 = y0; mv_y1 = y1; return 1;   /* the movie */
+    }
+    if (st->prim == 3 && !st->tme && v[0].z == zmax && x1 == mv_x1 && y1 == mv_y1) return 1;   /* its depth mask */
+    return st->prim == 2 && v[0].z >= zmax - (float)(0xfff / 4294967296.0) && fabsf(x0 - mv_x0) <= 1.0f && fabsf(x1 - mv_x1) <= 1.0f &&
+           fabsf(y0 - mv_y0) <= 1.0f && fabsf(y1 - mv_y1) <= 1.0f;   /* the glass on it */
+}
 /* Rows of edge-to-edge 2D bars drawn in tiles (the letterbox bands and divider strips of the challenge screens:
    128-pixel tiles at the HUD depth): a tile that touches the left or right edge marks its row, by its exact top and
    bottom, and the other tiles of that row are left as they are too, so the bar still spans the picture. Rows of
@@ -1002,6 +1032,17 @@ static int is_hud_draw(const gs_draw_state *st, const gs_vertex *v, u32 n) {
 }
 
 void gsgl_draw(const gs_draw_state *st, const gs_vertex *v, u32 n, int same) {
+    /* a windscreen movie draw moves with the 3D, its scissor too (the game clips the movie to the 4:3 glass) */
+    gs_draw_state moved; static int prev_scene;
+    int scene = scene_k != 1.0f && is_scene_movie(st, v, n);
+    if (scene || prev_scene) same = 0;   /* cur holds the moved copy after a scene draw, not the game's state */
+    prev_scene = scene;
+    if (scene && st->scx1 >= st->scx0) {   /* an empty clip stays the game's: rounding would open a column */
+        moved = *st;
+        moved.scx0 = (u32)floorf(320.0f + ((float)st->scx0 - 320.0f) * scene_k);
+        moved.scx1 = (u32)ceilf(320.0f + ((float)st->scx1 + 1.0f - 320.0f) * scene_k) - 1;
+        st = &moved;
+    }
     /* above 1x, each textured triangle is flat 2D or not (u_snap): the same Q on its vertices (or UV) and every
        corner on a whole pixel. A batch holds one kind, so a flat HUD strip is not switched off by its neighbours.
        At 1x this is never computed and batches stay as before. A draw that samples its own frame buffer is never
@@ -1016,9 +1057,10 @@ void gsgl_draw(const gs_draw_state *st, const gs_vertex *v, u32 n, int same) {
     if (have && (nv + n > MAXV || (!same && memcmp(st, &cur, sizeof cur)) || flat != cur_flat)) gsgl_flush();
     if (!have) { cur = *st; have = 1; cur_flat = flat; }
     memcpy(vb + nv, v, n * sizeof *v);
-    if (hud_k != 1.0f && is_hud_draw(st, v, n))
+    float k = scene ? scene_k : hud_k != 1.0f && is_hud_draw(st, v, n) ? hud_k : 1.0f;
+    if (k != 1.0f)
         for (u32 i = 0; i < n; i++) {   /* a corner on a whole pixel stays on one: u_snap (flat, above) needs it */
-            float x = vb[nv + i].x, s = 320.0f + (x - 320.0f) * hud_k;
+            float x = vb[nv + i].x, s = 320.0f + (x - 320.0f) * k;
             vb[nv + i].x = x == floorf(x) ? roundf(s) : s;
         }
     nv += n;

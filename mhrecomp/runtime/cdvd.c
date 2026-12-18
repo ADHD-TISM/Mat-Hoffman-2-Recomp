@@ -128,9 +128,9 @@ int cdvd_find(const char *path, u32 *lsn, u32 *size) {
 }
 
 /* The file in \TRACKS\UI (where all the game's .PSS movies are) that starts at sector lsn: its name ("INTRO.PSS")
-   into out, or 0. The folder is read once. */
-static int ui_file_at(u32 lsn, char out[32]) {
-    static struct { u32 lsn; char nm[32]; } f[256]; static int nf = -1;
+   into out and the sector after its end into end, or 0. The folder is read once. */
+static int ui_file_at(u32 lsn, char out[32], u32 *end) {
+    static struct { u32 lsn, end; char nm[32]; } f[256]; static int nf = -1;
     if (nf < 0) {
         nf = 0;
         u8 sec[2048];
@@ -153,21 +153,35 @@ static int ui_file_at(u32 lsn, char out[32]) {
                     }
                     if ((r[25] & 2) || nf >= 256) continue;
                     char *sc = strchr(nm, ';'); if (sc) *sc = 0;
-                    memcpy(&f[nf].lsn, r + 2, 4); strcpy(f[nf].nm, nm); nf++;
+                    memcpy(&f[nf].lsn, r + 2, 4); u32 sz; memcpy(&sz, r + 10, 4);
+                    f[nf].end = f[nf].lsn + (sz + 2047) / 2048; strcpy(f[nf].nm, nm); nf++;
                 }
             }
             if (d < 2 && !found) { LOG("cdvd: no \\TRACKS\\UI folder: movies are not told apart\n"); return 0; }
         }
     }
-    for (int i = 0; i < nf; i++) if (f[i].lsn == lsn) { strcpy(out, f[i].nm); return 1; }
+    for (int i = 0; i < nf; i++) if (f[i].lsn == lsn) { strcpy(out, f[i].nm); *end = f[i].end; return 1; }
     return 0;
 }
 
 /* 1 while the CD stream plays a full-screen movie: widescreen shows it at 4:3 (gs.c). A list of the movies known to
-   fill the screen; the others (the city previews such as OKLAHOMA.PSS play on the bus windscreen in level select)
-   stay as they are, so a movie missing here is only stretched, as before. Seen on 2026-12-15: ACTIVIS, RAINBOW,
+   fill the screen; the city previews on the bus windscreen have their own list (g_movie_scene, below), and a movie
+   on neither list is only stretched, as before. Seen on 2026-12-15: ACTIVIS, RAINBOW,
    INTRO (boot) and MATOKL (Mat Hoffman's Oklahoma City road-trip video) full screen; OKLAHOMA on the windscreen. */
 volatile int g_movie_full;
+/* 1 while the CD stream plays a city preview on the bus windscreen in level select: with widescreen it is moved with
+   the 3D (gs.c gs_hud_update, gs_gl.c scene_k). A list, as for full screen: OKLAHOMA, and for locked cities CHSTILL,
+   BOSTILL and NOSTILL (a still the game loops by seek), were seen (2026-12-16, 2026-12-17); the others are the same
+   screen's other cities. Other movies (BIGRAMP, DAYFLAT, PARKLVL ...) are left as they are. */
+volatile int g_movie_scene;
+static int ui_scene_movie(const char *nm) {
+    static const char *const city[] = { "BOSTON.PSS", "CHICAGO.PSS", "HAWAII.PSS", "LASVEGAS.PSS", "LOSANGEL.PSS",
+                                        "NEWORLEA.PSS", "OKLAHOMA.PSS", "PORTLAND.PSS",
+                                        "BOSTILL.PSS", "CHSTILL.PSS", "HASTILL.PSS", "LASTILL.PSS", "LVSTILL.PSS",
+                                        "NOSTILL.PSS", "OKSTILL.PSS", "POSTILL.PSS" };
+    for (int i = 0; i < 16; i++) if (!strcmp(nm, city[i])) return 1;
+    return 0;
+}
 static int ui_full_movie(const char *nm) {
     static const char *const whole[] = { "ACTIVIS.PSS", "RAINBOW.PSS", "INTRO.PSS", "CREDITS.PSS" };
     for (int i = 0; i < 4; i++) if (!strcmp(nm, whole[i])) return 1;
@@ -177,6 +191,19 @@ static int ui_full_movie(const char *nm) {
     for (int r = 0; r < 10; r++) if (!strncmp(nm, rider[r], 3))
         for (int c = 0; c < 9; c++) { size_t n = strlen(place[c]); if (!strncmp(nm + 3, place[c], n) && !strcmp(nm + 3 + n, ".PSS")) return 1; }
     return 0;
+}
+/* the movie flags for a stream at lsn, sent to the graphics side at once (gs.c gs_hud_update), so the next draw
+   has the new ratio. With seek, a sector inside the file playing keeps them (a locked city's still loops by a seek
+   to its own first sector, which matches again); a seek anywhere else counts as a new stream. The CD RPC runs on
+   the EE thread, as the camera hook and gs_vsync that also call gs_hud_update. */
+static u32 mv_lsn, mv_end;   /* the \TRACKS\UI file playing, or 0, 0 */
+static int movie_flags(u32 lsn, char nm[32], int seek) {
+    void gs_hud_update(void);
+    u32 end = 0; int is = ui_file_at(lsn, nm, &end);
+    if (!is && seek && lsn >= mv_lsn && lsn < mv_end) return 0;
+    mv_lsn = is ? lsn : 0; mv_end = is ? end : 0;
+    g_movie_full = is && ui_full_movie(nm); g_movie_scene = is && ui_scene_movie(nm); gs_hud_update();
+    return is;
 }
 
 static u32 rd(const u8 *b, int i) { u32 v; memcpy(&v, b + 4 * i, 4); return v; }
@@ -248,8 +275,7 @@ int cdvd_rpc(u32 sid, u32 fn, u8 *buf, u32 send_size, u32 recv_size) {
                 void pad_movie_opened(const char *nm);
                 g_boot_stream = 0;
                 for (int k = 0; k < 3; k++) if (boot_lsn[k] == a0) { pad_movie_opened(boot[k]); g_boot_stream = 1; }
-                {   char nm[32]; int is = ui_file_at(a0, nm);
-                    g_movie_full = is && ui_full_movie(nm);
+                {   char nm[32]; int is = movie_flags(a0, nm, 0);
                     static char last[32];
                     if (strcmp(last, is ? nm : "?")) {   /* a movie that loops starts again and again: log it once */
                         strcpy(last, is ? nm : "?");
@@ -264,8 +290,13 @@ int cdvd_rpc(u32 sid, u32 fn, u8 *buf, u32 send_size, u32 recv_size) {
                 if (n) { cdvd_read_host(st_lsn, n, tmp); ee_put(a2, tmp, n * 2048); st_lsn += n; }
                 ret = n;
                 break; }
-            case 3: st_on = 0; g_boot_stream = 0; g_movie_full = 0; break;
-            case 4: case 9: st_lsn = a0; break;
+            case 3: {   /* a full-screen movie ends at once; the windscreen ratio waits for the vsync, as the game may
+                           stop one city and start the next with the bus drawn in between */
+                void gs_hud_update(void); int full = g_movie_full;
+                st_on = 0; g_boot_stream = 0; g_movie_full = 0; g_movie_scene = 0; mv_lsn = mv_end = 0;
+                if (full) gs_hud_update();
+                break; }
+            case 4: case 9: { char nm[32]; st_lsn = a0; if (st_on) movie_flags(a0, nm, 1); break; }
             case 6: ret = st_on ? 64 : 0; break;        /* sectors waiting in the stream buffer */
             default: break;                             /* 5 init, 7 pause, 8 resume */
             }
